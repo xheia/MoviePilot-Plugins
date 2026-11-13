@@ -1,34 +1,35 @@
-"""歌单订阅（MoviePilot V3）。
+"""歌单同步与订阅（MoviePilot V3）。
 
-只做两件事：
+两件事同等重要：
 
-1. **同步 / 创建歌单** —— 把网易云、QQ 音乐的歌单（以及网易云每日推荐）
-   同步成 Plex / Emby 的音乐库播放列表，库里已有的曲目不重复添加，
-   并把播放列表的**总览**（摘要）一并写成来源、同步时间与曲目统计；
-2. **库内缺失歌曲订阅** —— 同步时媒体库里搜不到的曲目汇总成一份待订阅清单
-   （含时长、歌手、专辑），在插件数据页逐行勾选「歌曲」或「专辑」后一次性推送订阅。
+1. **同步歌单** —— 把网易云 / QQ音乐 / Spotify 的歌单（以及网易云每日推荐）
+   同步成 Plex / Emby 的音乐播放列表，库里已有的曲目不重复添加，
+   并把播放列表的**总览**（摘要）写成来源、同步时间与曲目统计；
+2. **缺失订阅** —— 同步时媒体库里搜不到的曲目汇总成待订阅清单，
+   在数据页按歌曲 / 专辑粒度、按整张专辑或按整个来源歌单一键推送订阅，
+   订阅前先确认识别结果是音乐来源、专辑曲目总数已知、宿主没有重复订阅。
 
 网易云的登录与取数统一交给本地部署的 ncm-api 容器（``moefurina/ncm-api``），
 插件不内置加密实现，也不做无人值守的自动订阅。
 
-**性能约定（v2.4.0 起）**：一轮同步先把全部歌单拉成快照再分发给各媒体服务器
-（跨服务器复用，单个歌单读取失败沿用上次快照）；按服务器建一份曲库索引，
-逐曲匹配不再请求媒体库；同步用非阻塞锁互斥；订阅走有界并行 + 失败退避，
-成功后即入宿主原生搜索队列；分段耗时与索引指标一起进数据页。
+**性能约定**：一轮同步先把全部歌单拉成快照再分发给各媒体服务器；按服务器建
+曲库索引，逐曲匹配不再请求媒体库；同步用非阻塞锁互斥；订阅走有界并行 +
+失败退避，成功后即入宿主原生搜索队列。曲库匹配按「歌名 + 专辑」或
+「歌名 + 歌手」命中即算。
 
-**v2.5.0 起**：曲库匹配改为「歌名 + 专辑」或「歌名 + 歌手」命中即算；
-歌单总览随同步回写；数据页支持选择当前页与分批订阅；移除了搜索 / 下载能力。
+**v2.6.0 起**：配置项收敛为「必填 3 项 + 高级设置」，三个歌单文本框合并成
+一个自动识别平台的列表；下线酷狗 / 酷我 / 咪咕，修正 Spotify 凭据与分页；
+新增一键自检、逐行格式校验、歌单测试读取；订阅支持粒度标注与整单订阅。
 """
 
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
-from threading import Event, Lock
+from datetime import datetime
+from threading import Lock
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pytz
-from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.plugins import _PluginBase
@@ -41,17 +42,17 @@ from .config import (
     DEFAULT_NCM_API_URL,
     DEFAULT_SUBSCRIBE_USER,
     defaults,
+    is_example_api_url,
     normalize,
-    parse_playlist_line,
-    parse_platform_line,
+    parse_playlist_entry,
+    parse_playlists,
     split_lines,
 )
 from .music.emby import EmbyMusic
 from .music.index import LibraryIndex
 from .music.netease import NeteaseClient, NeteaseError
 from .music.plex import PlexMusic
-from .music.platform import get_platform, list_platforms
-from .music.qqmusic import QQMusicClient
+from .music.platform import PlatformError, get_platform, list_platforms, platform_label
 from .music.subscribe import (
     MUSIC_TYPES, TARGET_ALBUM, TARGET_SONG, MusicSubscriber,
 )
@@ -89,13 +90,13 @@ class PlaylistJob:
 
 class MusicSubscribe(_PluginBase):
     # 插件名称
-    plugin_name = "歌单订阅工具"
+    plugin_name = "歌单同步与订阅"
     # 插件描述
-    plugin_desc = "把网易云 / QQ音乐等平台的歌单同步成 Plex / Emby 播放列表，并把媒体库里缺失的歌曲汇总成清单，勾选后可一键推送订阅。"
+    plugin_desc = "把网易云 / QQ音乐 / Spotify 的歌单同步成 Plex / Emby 播放列表，并把媒体库里缺失的曲目汇总成清单，按歌曲、专辑或整单推送订阅。"
     # 插件图标
     plugin_icon = "music.png"
     # 插件版本
-    plugin_version = "2.5.0"
+    plugin_version = "2.6.0"
     # 插件作者
     plugin_author = "xheia"
     # 作者主页
@@ -109,7 +110,6 @@ class MusicSubscribe(_PluginBase):
 
     # 配置（init_plugin 时从宿主读取）
     _config: Dict[str, Any] = {}
-    _enabled = False
     _cron: Optional[str] = None
     _media_server: List[str] = []
     _exact_match = True
@@ -117,21 +117,16 @@ class MusicSubscribe(_PluginBase):
     _subscribe_user = DEFAULT_SUBSCRIBE_USER
     #: 订阅并发数（1-8）：并行做搜索 / 识别 / 订阅的条数
     _subscribe_workers = 2
-    #: 订阅成功后立即送入宿主原生搜索队列并后台唤醒
+    #: 内置行为（不再提供开关）：曲库索引与「订阅即入队」恒开
     _immediate_search = True
-    #: 启用曲库索引（每轮每台媒体库 1 次全库请求，替代逐歌检索）
     _library_index = True
     _ncm_api_url = DEFAULT_NCM_API_URL
-    _wymusic_paths = ""
-    _qqmusic_paths = ""
+    #: 统一歌单列表（每行一条，平台自动识别）
+    _playlists = ""
     _wy_daily_list = False
     _wy_daily_song = False
-    #: 其它平台歌单（Spotify 凭据等经 self._config 直达平台适配器）
-    _other_paths = ""
 
     # 运行时
-    _scheduler: Optional[BackgroundScheduler] = None
-    _event = Event()
     netease: Optional[NeteaseClient] = None
     _subscriber: Optional[MusicSubscriber] = None
     _pending: Optional[PendingStore] = None
@@ -154,25 +149,20 @@ class MusicSubscribe(_PluginBase):
 
     def init_plugin(self, config: dict = None):
         """装载配置、刷新登录态、按需注册定时同步。"""
-        self.stop_service()
-        self._scheduler = None
-
         self._config = normalize(config)
         cfg = self._config
-        self._enabled = cfg["enabled"]
         self._cron = cfg["cron"]
         self._media_server = list(cfg["media_server"])
         self._exact_match = cfg["exact_match"]
         self._subscribe_user = cfg["subscribe_user"] or DEFAULT_SUBSCRIBE_USER
         self._subscribe_workers = cfg["subscribe_workers"]
-        self._immediate_search = cfg["immediate_search"]
-        self._library_index = cfg["library_index"]
         self._ncm_api_url = cfg["ncm_api_url"] or DEFAULT_NCM_API_URL
-        self._wymusic_paths = cfg["wymusic_paths"]
-        self._qqmusic_paths = cfg["qqmusic_paths"]
+        self._playlists = cfg["playlists"]
         self._wy_daily_list = cfg["wy_daily_list"]
         self._wy_daily_song = cfg["wy_daily_song"]
-        self._other_paths = cfg["other_paths"]
+        # 曲库索引与「订阅即入队」是内置行为，不再提供开关
+        self._immediate_search = True
+        self._library_index = True
 
         # 每次载入配置都换一份新的运行时对象，避免旧缓存跨配置复用
         self.netease = NeteaseClient(base_url=self._ncm_api_url, data_path=self.get_data_path())
@@ -193,8 +183,8 @@ class MusicSubscribe(_PluginBase):
         self._username = self.netease.login_status()
 
     def get_state(self) -> bool:
-        """插件是否处于生效状态。"""
-        return self._enabled
+        """插件是否生效由宿主的插件开关决定，配置页不再提供第二道开关。"""
+        return True
 
     @staticmethod
     def get_command() -> List[Dict[str, Any]]:
@@ -203,7 +193,7 @@ class MusicSubscribe(_PluginBase):
 
     def get_service(self) -> List[Dict[str, Any]]:
         """按 cron 配置注册定时同步。"""
-        if not self._enabled or not (self._cron or "").strip():
+        if not (self._cron or "").strip():
             return []
         try:
             trigger = CronTrigger.from_crontab(self._cron.strip())
@@ -219,19 +209,8 @@ class MusicSubscribe(_PluginBase):
         }]
 
     def stop_service(self):
-        """释放调度器与运行时对象。"""
-        try:
-            if self._scheduler:
-                self._scheduler.remove_all_jobs()
-                if self._scheduler.running:
-                    self._event.set()
-                    self._scheduler.shutdown()
-                    self._event.clear()
-        except Exception as error:  # noqa: BLE001
-            logger.error(f"停止{self.plugin_name}服务失败：{error}")
-        finally:
-            self._scheduler = None
-            self._event = Event()
+        """一次性任务由 daemon Timer 承载，宿主卸载时无需清理调度器。"""
+        return None
 
     # ------------------------------------------------------------------
     # 页面与接口声明
@@ -274,15 +253,14 @@ class MusicSubscribe(_PluginBase):
              "methods": ["POST"], "auth": "bear", "summary": "从清单移除勾选的记录"},
             {"path": "/pending/clear", "endpoint": self.api_pending_clear,
              "methods": ["POST"], "auth": "bear", "summary": "清理清单（全部 / 仅失败记录）"},
-            {"path": "/pending/link", "endpoint": self.api_pending_link,
-             "methods": ["POST"], "auth": "bear",
-             "summary": "查询单条曲目的来源链接（歌曲 / 专辑 / 歌手）"},
             {"path": "/history", "endpoint": self.api_history, "methods": ["GET"],
              "auth": "bear", "summary": "查询订阅历史（仅订阅成功的条目）"},
             {"path": "/history/clear", "endpoint": self.api_history_clear,
              "methods": ["POST"], "auth": "bear", "summary": "清空订阅历史"},
-            {"path": "/platforms", "endpoint": self.api_platforms, "methods": ["GET"],
-             "auth": "bear", "summary": "列出全部音乐平台及其歌单获取可用状态"},
+            {"path": "/check", "endpoint": self.api_check, "methods": ["GET"],
+             "auth": "bear", "summary": "一键自检：服务连通、媒体服务器、歌单格式与订阅前置"},
+            {"path": "/playlists/test", "endpoint": self.api_playlists_test,
+             "methods": ["POST"], "auth": "bear", "summary": "测试读取一条歌单并返回曲目数"},
         ]
 
     # ------------------------------------------------------------------
@@ -299,18 +277,10 @@ class MusicSubscribe(_PluginBase):
             logger.error(f"保存配置失败：{error}")
 
     def _schedule_once(self, func: Callable[..., Any], **kwargs) -> None:
-        """把一次性任务排到 3 秒后执行（宿主保存配置后立即返回，避免阻塞）。"""
-        self._scheduler = BackgroundScheduler(timezone=settings.TZ)
-        self._scheduler.add_job(
-            func=func,
-            trigger="date",
-            run_date=datetime.now(tz=pytz.timezone(settings.TZ)) + timedelta(seconds=3),
-            name=self.plugin_name,
-            kwargs=kwargs,
-        )
-        if self._scheduler.get_jobs():
-            self._scheduler.print_jobs()
-            self._scheduler.start()
+        """3 秒后跑一次；用 daemon Timer，避免每点一次就泄漏一个调度器线程。"""
+        timer = threading.Timer(3.0, func, kwargs=kwargs)
+        timer.daemon = True
+        timer.start()
 
     def _netease(self) -> NeteaseClient:
         """取网易云客户端（同步流程之外调用时按需创建）。"""
@@ -357,7 +327,8 @@ class MusicSubscribe(_PluginBase):
         return {
             "code": 0,
             "version": self.plugin_version,
-            "enabled": self._enabled,
+            "plugin_name": self.plugin_name,
+            "enabled": True,
             "running": self._syncing,
             "username": username or "",
             "logged_in": bool(username),
@@ -379,6 +350,150 @@ class MusicSubscribe(_PluginBase):
         except NeteaseError as error:
             return {"code": 1, "message": f"连接失败：{error}"}
         return {"code": 0, "message": f"ncm-api 连接正常（版本 {version}）", "version": version}
+
+    # ------------------------------------------------------------------
+    # 一键自检 / 歌单测试读取
+    # ------------------------------------------------------------------
+
+    def _platform_config(self) -> Dict[str, Any]:
+        """平台适配器需要的配置（含登录凭证的落盘目录）。"""
+        return {**self._config, "data_path": self.get_data_path()}
+
+    def _preflight(self) -> Tuple[bool, List[str]]:
+        """运行同步前的硬条件；返回 ``(是否可运行, 阻塞原因)``。"""
+        reasons: List[str] = []
+        entries, _ = parse_playlists(self._playlists)
+        if not entries and not (self._wy_daily_list or self._wy_daily_song):
+            reasons.append("还没有配置歌单：在「歌单列表」里粘贴歌单链接或写 ID:名称")
+        if not self._media_server:
+            reasons.append("还没有选择媒体服务器：在「基本设置」里选择 Plex / Emby")
+        if not (self._ncm_api_url or "").strip():
+            reasons.append("还没有填写 ncm-api 服务地址")
+        return (not reasons), reasons
+
+    def api_check(self) -> Dict[str, Any]:
+        """一键自检：ncm-api、媒体服务器、歌单逐行格式、Spotify 凭据、宿主音乐能力。
+
+        每一项返回 ``state``（ok / warn / error）、可读结果与修复提示，
+        配置页直接渲染，避免「配完了点运行却什么都没发生」。
+        """
+        checks: List[Dict[str, Any]] = []
+
+        def add(key: str, title: str, state: str, message: str, hint: str = "") -> None:
+            checks.append({"key": key, "title": title, "state": state,
+                           "message": message, "hint": hint})
+
+        # 1. ncm-api 真实连通（不是「填了地址就算可用」）
+        try:
+            version = NeteaseClient(
+                base_url=self._ncm_api_url, data_path=self.get_data_path()).ping()
+            if is_example_api_url(self._ncm_api_url):
+                add("ncm", "ncm-api 服务", "warn", f"连通（版本 {version}），但仍是示例地址",
+                    "请把地址改成自己机器的 IP 或 compose 服务名，否则换台机器就失效")
+            else:
+                add("ncm", "ncm-api 服务", "ok", f"连通（版本 {version}）")
+        except Exception as error:  # noqa: BLE001
+            add("ncm", "ncm-api 服务", "error", f"连接失败：{error}",
+                "检查容器是否运行、端口是否映射到 1630、MoviePilot 能否访问该地址")
+
+        # 2. 媒体服务器
+        if not self._media_server:
+            add("server", "媒体服务器", "error", "未选择",
+                "到「基本设置」选择至少一台已启用的 Plex / Emby")
+        else:
+            missing = [name for name in self._media_server if name not in self.media_config]
+            if missing:
+                add("server", "媒体服务器", "error",
+                    f"选中的服务器已不存在或未启用：{'、'.join(missing)}",
+                    "到「设置 → 媒体服务器」确认后重新选择")
+            else:
+                add("server", "媒体服务器", "ok",
+                    f"已选择 {len(self._media_server)} 台：{'、'.join(self._media_server)}")
+
+        # 3. 歌单列表逐行校验
+        entries, errors = parse_playlists(self._playlists)
+        if errors:
+            detail = "；".join(f"第{e['line']}行：{e['error']}" for e in errors[:3])
+            add("playlists", "歌单列表", "error",
+                f"{len(entries)} 条可用，{len(errors)} 行不合法", detail)
+        elif not entries and not (self._wy_daily_list or self._wy_daily_song):
+            add("playlists", "歌单列表", "error", "列表为空",
+                "每行一条：直接粘贴歌单链接，或写「歌单ID:播放列表名」")
+        elif not entries:
+            add("playlists", "歌单列表", "warn", "列表为空，仅配置了每日推荐",
+                "每日推荐需要网易云登录，建议至少再配一个固定歌单")
+        else:
+            sources: Dict[str, int] = {}
+            for item in entries:
+                sources[item["platform"]] = sources.get(item["platform"], 0) + 1
+            summary = "、".join(f"{platform_label(k)} {v} 个" for k, v in sources.items())
+            add("playlists", "歌单列表", "ok", f"{len(entries)} 条：{summary}")
+
+        # 4. 用到 Spotify 时才检查凭据
+        if any(item["platform"] == "spotify" for item in entries):
+            adapter = get_platform("spotify", self._platform_config())
+            if adapter.available:
+                add("spotify", "Spotify 凭据", "ok", "已填写 Client ID / Secret",
+                    "歌单必须是公开的；私密歌单需要 OAuth 用户授权，插件不支持")
+            else:
+                add("spotify", "Spotify 凭据", "error", adapter.unavailable_reason,
+                    "到 developer.spotify.com/dashboard 创建 App 后填入高级设置")
+
+        # 5. 宿主音乐订阅能力（元数据源由宿主设置决定，插件无法代配）
+        try:
+            from app.chain.media import MediaChain
+            has_music = callable(getattr(MediaChain, "search_music", None))
+        except Exception:  # noqa: BLE001
+            has_music = False
+        if has_music:
+            add("host", "宿主音乐订阅", "ok", "宿主提供音乐搜索 / 识别接口",
+                "搜哪些库由「设置 → 音乐元数据源」决定；没启用元数据源会订阅失败")
+        else:
+            add("host", "宿主音乐订阅", "error", "宿主没有音乐搜索接口",
+                "请升级 MoviePilot 到支持音乐订阅的版本")
+
+        ready = all(item["state"] != "error" for item in checks)
+        return {
+            "code": 0,
+            "ready": ready,
+            "checks": checks,
+            "playlists": [
+                {"line": item.get("line"), "platform": item["platform"],
+                 "name": item["name"], "identifier": item["identifier"]}
+                for item in entries
+            ],
+            "errors": errors,
+        }
+
+    def api_playlists_test(self, request: dict = None) -> Dict[str, Any]:
+        """测试读取一行歌单配置，返回曲目数与前几首（保存前就能验证配置对不对）。"""
+        data = request if isinstance(request, dict) else {}
+        line = str(data.get("line") or "").strip()
+        if not line:
+            return {"code": 1, "message": "请先填一行歌单配置"}
+        item = parse_playlist_entry(line)
+        if item["error"]:
+            return {"code": 1, "message": item["error"]}
+        try:
+            adapter = get_platform(item["platform"], self._platform_config())
+        except PlatformError as error:
+            return {"code": 1, "message": str(error)}
+        if not adapter.available:
+            return {"code": 1, "message": adapter.unavailable_reason or "该平台缺少前置配置"}
+        try:
+            name, tracks = adapter.fetch_playlist(item["identifier"], item["name"])
+        except Exception as error:  # noqa: BLE001
+            hint = ("确认歌单是公开的、ID 没写错"
+                    if item["platform"] != "spotify"
+                    else "确认 Client ID / Secret 正确，且歌单是公开的")
+            return {"code": 1, "message": f"读取失败：{error}", "hint": hint}
+        return {
+            "code": 0,
+            "message": f"读取成功：{name}（{len(tracks)} 首）",
+            "name": name,
+            "count": len(tracks),
+            "sample": [track.title for track in tracks[:3]],
+        }
 
     def api_qrcode(self) -> Dict[str, Any]:
         """生成扫码登录二维码。"""
@@ -416,7 +531,10 @@ class MusicSubscribe(_PluginBase):
         return {"code": 0, "message": "已退出网易云登录"}
 
     def api_run(self) -> Dict[str, Any]:
-        """立即运行一次同步（3 秒后执行）。"""
+        """立即运行一次同步（先做前置校验，3 秒后执行）。"""
+        ready, reasons = self._preflight()
+        if not ready:
+            return {"code": 1, "message": "还不能运行：" + "；".join(reasons)}
         self._schedule_once(self._run_sync)
         return {"code": 0, "message": "已触发同步，将在 3 秒后开始"}
 
@@ -424,12 +542,43 @@ class MusicSubscribe(_PluginBase):
     # 待订阅清单接口
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _host_music_ready() -> bool:
+        """宿主是否提供音乐搜索 / 识别接口（缺元数据源时订阅必然失败）。"""
+        try:
+            from app.chain.media import MediaChain
+            return callable(getattr(MediaChain, "search_music", None))
+        except Exception:  # noqa: BLE001
+            return False
+
+    @classmethod
+    def _subscribability(cls, record: Dict[str, Any], target: str) -> Tuple[bool, str]:
+        """订阅前判断这条记录是否「可公开订阅」，返回 ``(是否可推, 说明)``。
+
+        只做插件能确定的部分：歌名、专辑粒度所需信息、宿主音乐接口是否具备。
+        识别结果是否音乐来源、专辑曲目总数是否已知，由订阅链在推送时继续把关。
+        """
+        if not record.get("title"):
+            return False, "缺少歌曲名，无法订阅"
+        if not cls._host_music_ready():
+            return False, "宿主没有音乐搜索接口，请升级 MoviePilot 或启用音乐元数据源"
+        if target == TARGET_ALBUM and not record.get("album"):
+            return False, "缺少专辑信息，这条只能按单曲订阅"
+        if target == TARGET_ALBUM:
+            return True, "可按整张专辑订阅（宿主需确认专辑曲目总数）"
+        return True, "可按单曲订阅" if record.get("album") else "只能按单曲订阅（无专辑信息）"
+
     def api_pending(self, scope: str = "all") -> Dict[str, Any]:
-        """查询清单；``scope`` 取 ``all`` / ``failed``（仅订阅失败的记录）。"""
+        """查询清单；``scope`` 取 ``all`` / ``failed``（仅订阅失败的记录）。
+
+        每条记录附带订阅粒度标注：``granularity``、``album_subscribable`` 与
+        ``subscribe_note``，数据页据此把「只能按单曲」的行标出来，不让用户白点。
+        """
         records = self._store().records()
         mode = (scope or "all").strip().lower()
         if mode == "failed":
             records = [item for item in records if (item.get("subscribe_message") or "")]
+        host_ready = self._host_music_ready()
         now = time.time()
         for item in records:
             # 失败冷却剩余秒数（0 表示可以再次订阅）
@@ -438,6 +587,16 @@ class MusicSubscribe(_PluginBase):
             except (TypeError, ValueError):
                 retry_at = 0
             item["retry_in"] = max(0, int(retry_at - now)) if retry_at > now else 0
+            album_ok = bool(item.get("album")) and (
+                item.get("album_subscribable") is not False)
+            item["album_subscribable"] = album_ok and host_ready
+            item["granularity"] = TARGET_ALBUM if item["album_subscribable"] else TARGET_SONG
+            if not host_ready:
+                item["subscribe_note"] = "宿主未启用音乐搜索，订阅会失败"
+            elif item["album_subscribable"]:
+                item["subscribe_note"] = "可按专辑或单曲订阅"
+            else:
+                item["subscribe_note"] = "只能按单曲订阅（缺专辑信息）"
         return {
             "code": 0,
             "items": records,
@@ -445,6 +604,7 @@ class MusicSubscribe(_PluginBase):
             "stats": self.get_data(SYNC_STATS_KEY) or {},
             "running": self._syncing,
             "history": self._history_store().summary(),
+            "host_music_ready": host_ready,
             "targets": [{"value": TARGET_SONG, "label": "歌曲"},
                         {"value": TARGET_ALBUM, "label": "专辑"}],
         }
@@ -452,11 +612,13 @@ class MusicSubscribe(_PluginBase):
     def api_pending_subscribe(self, request: dict = None) -> Dict[str, Any]:
         """把勾选的条目推送到音乐订阅。
 
-        body: ``{"items": [{"seq": 1, "target": "song|album"}, ...]}``；
-        同一序号只会按一种粒度订阅（歌曲与专辑二选一）。
+        body: ``{"items": [{"seq": 1, "target": "song|album",
+        "cover_seqs": [2, 3]}, ...]}``；同一序号只会按一种粒度订阅。
+        ``cover_seqs`` 用于「整张专辑一键订阅」：专辑订阅成功后，同专辑的其它
+        缺歌一并移出清单，不再重复订阅同一个专辑。
 
-        流程：预查宿主订阅列表去重 → 失败冷却跳过 → 有界并行订阅（默认 2 路）
-        → 主线程统一落盘 → 订阅成功即入宿主原生搜索队列（可关）。
+        流程：可订性校验 → 预查宿主订阅列表去重 → 失败冷却跳过
+        → 有界并行订阅 → 主线程统一落盘 → 成功即入宿主原生搜索队列。
         """
         data = request if isinstance(request, dict) else {}
         items = data.get("items")
@@ -464,6 +626,7 @@ class MusicSubscribe(_PluginBase):
             return {"code": 1, "message": "请先勾选要订阅的歌曲或专辑"}
 
         targets: Dict[int, str] = {}
+        covers: Dict[int, List[int]] = {}
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -473,6 +636,14 @@ class MusicSubscribe(_PluginBase):
                 continue
             target = str(item.get("target") or TARGET_SONG).lower()
             targets[seq] = TARGET_ALBUM if target == TARGET_ALBUM else TARGET_SONG
+            covered: List[int] = []
+            for value in item.get("cover_seqs") or []:
+                try:
+                    covered.append(int(value))
+                except (TypeError, ValueError):
+                    continue
+            if covered:
+                covers[seq] = covered
         if not targets:
             return {"code": 1, "message": "勾选内容不规范，未执行订阅"}
 
@@ -492,6 +663,7 @@ class MusicSubscribe(_PluginBase):
         updates: List[Dict[str, Any]] = []
         succeeded = failed = skipped = 0
         sub_ids: List[int] = []
+        check_notes: Dict[int, str] = {}
 
         def finish(record: Dict[str, Any], result: Dict[str, Any], target: str) -> None:
             """汇总一条订阅结果（只在主线程调用，避免并发写账本）。"""
@@ -499,6 +671,14 @@ class MusicSubscribe(_PluginBase):
             seq = int(record.get("seq") or 0)
             if result.get("ok"):
                 done_seqs.append(seq)
+                # 整张专辑订阅成功：同专辑的其它缺歌一并出清单，不重复订阅
+                for covered in covers.get(seq, []):
+                    done_seqs.append(covered)
+                    results.append({
+                        "seq": covered, "title": record.get("title"),
+                        "target": TARGET_ALBUM, "ok": True,
+                        "message": "已随整张专辑订阅完成",
+                        "check": "同一专辑的其它缺歌，无需重复订阅"})
                 sub_ids.append(int(result.get("id") or 0))
                 history_items.append({
                     "key": record.get("key") or "",
@@ -533,6 +713,7 @@ class MusicSubscribe(_PluginBase):
                 "target": target,
                 "ok": bool(result.get("ok")),
                 "message": result.get("message") or "",
+                "check": check_notes.get(seq, ""),
             })
 
         for record in records:
@@ -546,6 +727,15 @@ class MusicSubscribe(_PluginBase):
                 results.append({
                     "seq": seq, "title": record.get("title"), "target": target,
                     "ok": False, "message": f"上次订阅失败，约 {remain} 分钟后自动重试"})
+                continue
+            # 订阅前可订性校验：不可订的条目标出原因且不打宿主接口
+            can_subscribe, note = self._subscribability(record, target)
+            check_notes[seq] = note
+            if not can_subscribe:
+                failed += 1
+                results.append({
+                    "seq": seq, "title": record.get("title"), "target": target,
+                    "ok": False, "message": note, "check": note})
                 continue
             display = self._display_of(record, target)
             if compact_text(display) in existing:
@@ -763,29 +953,6 @@ class MusicSubscribe(_PluginBase):
         return {"code": 0, "message": f"已清理{label} {removed} 条", "removed": removed,
                 "summary": self._store().summary()}
 
-    def api_pending_link(self, request: dict = None) -> Dict[str, Any]:
-        """查询单条曲目的来源链接（指向网易云 / QQ音乐等来源平台上的那首歌）。
-
-        来源链接在同步时已经算好并随记录存储，这里直接返回，不需要再走宿主识别。
-
-        body: ``{"seq": 1}``。
-        """
-        data = request if isinstance(request, dict) else {}
-        try:
-            seq = int(data.get("seq"))
-        except (TypeError, ValueError):
-            return {"code": 1, "message": "请指定要查询的序号"}
-        records = self._store().select([seq])
-        if not records:
-            return {"code": 1, "message": "清单里没有对应的记录，可能已被移除"}
-        record = records[0]
-        links = record.get("links") or {}
-        title = record.get("title") or ""
-        if not any(str(value or "") for value in links.values()):
-            return {"code": 1, "message": "没有可用的来源链接（该曲目缺少平台 ID）",
-                    "seq": seq, "links": links}
-        return {"code": 0, "seq": seq, "title": title, "links": links}
-
     # ------------------------------------------------------------------
     # 订阅历史接口
     # ------------------------------------------------------------------
@@ -812,14 +979,6 @@ class MusicSubscribe(_PluginBase):
         removed = self._history_store().clear()
         return {"code": 0, "message": f"已清空订阅历史 {removed} 条", "removed": removed,
                 "summary": self._history_store().summary()}
-
-    # ------------------------------------------------------------------
-    # 平台可用性
-    # ------------------------------------------------------------------
-
-    def api_platforms(self) -> Dict[str, Any]:
-        """列出全部平台及其歌单获取可用状态（供配置页渲染提示）。"""
-        return {"code": 0, "platforms": list_platforms(self._config)}
 
     # ------------------------------------------------------------------
     # 同步主干
@@ -894,10 +1053,22 @@ class MusicSubscribe(_PluginBase):
     def _sync_all(self, stats: Dict[str, Any], metrics: Dict[str, Any]) -> None:
         """先拉全部歌单快照（一轮一次），再分发给各媒体服务器。"""
         if not self._has_source():
-            logger.info("同步配置为空，不进行处理")
+            reason = "没有配置任何歌单来源，本轮未同步"
+            logger.info(reason)
+            stats["error"] = reason
+            stats["playlists"].append({
+                "server": "-", "source": "-", "name": "-", "status": "error",
+                "message": reason,
+                "hint": "在配置页「歌单列表」里粘贴歌单链接，或写「歌单ID:播放列表名」"})
             return
         if not self._media_server:
-            logger.info("没有可用的媒体服务器，不进行处理")
+            reason = "没有选择媒体服务器，本轮未同步"
+            logger.info(reason)
+            stats["error"] = reason
+            stats["playlists"].append({
+                "server": "-", "source": "-", "name": "-", "status": "error",
+                "message": reason,
+                "hint": "在配置页「基本设置」里选择至少一台已启用的 Plex / Emby"})
             return
 
         mark = time.time()
@@ -951,7 +1122,8 @@ class MusicSubscribe(_PluginBase):
                 logger.warning(f"{job.source}配置不规范，已跳过：{job.label}（{job.error}）")
                 errors.append({
                     "server": "-", "source": job.source, "name": job.label,
-                    "status": "error", "message": job.error})
+                    "status": "error", "message": job.error,
+                    "hint": self._hint_for(job.error)})
                 continue
             try:
                 produced = job.fetch()
@@ -968,7 +1140,8 @@ class MusicSubscribe(_PluginBase):
                 logger.error(f"{job.source}[{job.label}]获取曲目失败：{error}")
                 errors.append({
                     "server": "-", "source": job.source, "name": job.label,
-                    "status": "error", "message": str(error)})
+                    "status": "error", "message": str(error),
+                    "hint": self._hint_for(str(error))})
                 continue
             snapshots[job.label] = {
                 "source": job.source,
@@ -1047,7 +1220,8 @@ class MusicSubscribe(_PluginBase):
             logger.warning(f"{source}[{label}]{reason}，跳过")
             stats["playlists"].append({
                 "server": server_name, "source": source, "name": label,
-                "status": "error", "message": reason})
+                "status": "error", "message": reason,
+                "hint": self._hint_for(reason)})
             return
         try:
             added, missing = self._push(server, playlist, tracks, users, index)
@@ -1055,7 +1229,8 @@ class MusicSubscribe(_PluginBase):
             logger.error(f"{source}同步播放列表[{playlist}]失败：{error}")
             stats["playlists"].append({
                 "server": server_name, "source": source, "name": playlist,
-                "total": len(tracks), "status": "error", "message": str(error)})
+                "total": len(tracks), "status": "error", "message": str(error),
+                "hint": self._hint_for(str(error))})
             return
         if index is None:
             # 没走索引：每首歌一次检索（供数据页对比）
@@ -1085,10 +1260,26 @@ class MusicSubscribe(_PluginBase):
         except Exception as error:  # noqa: BLE001
             logger.info(f"更新播放列表[{playlist}]总览失败：{error}")
 
+    @staticmethod
+    def _hint_for(message: str) -> str:
+        """把同步失败原因翻译成可操作的修复建议（数据页逐歌单展示）。"""
+        text = str(message or "")
+        if "登录" in text or "Cookie" in text:
+            return "到配置页「网易云」重新扫码登录；公开歌单不需要登录，只有每日推荐需要"
+        if "ncm-api" in text or "连接" in text or "超时" in text:
+            return "点「一键自检」检查 ncm-api 地址与容器状态，确认端口映射到 1630"
+        if "媒体服务器" in text or "播放列表" in text:
+            return "确认媒体服务器已启用、地址与密钥正确，且音乐库可被访问"
+        if "格式" in text or "平台" in text:
+            return "检查配置行：直接粘贴歌单链接最省事，配置页会逐行标出不合法的行"
+        if "快照" in text or "读取" in text:
+            return "该平台临时不可用，本轮沿用了上次快照；可在歌单行上点「测试读取」确认"
+        return ""
+
     def _playlist_summary(self, source: str, playlist: str, total: int,
                           added: int, missing: int) -> str:
         """播放列表总览文案：来源、同步时间与曲目统计。"""
-        head = f"由「歌单订阅」同步自 {source or '未知来源'} · {playlist}"
+        head = f"由「歌单同步与订阅」同步自 {source or '未知来源'} · {playlist}"
         body = (f"同步时间 {self._now()}｜歌单 {total} 首｜本次新增 {added} 首"
                 + (f"｜库内缺失 {missing} 首（见插件数据页）" if missing else ""))
         return f"{head}\n{body}"
@@ -1149,53 +1340,47 @@ class MusicSubscribe(_PluginBase):
 
     def _has_source(self) -> bool:
         """是否配置了至少一个歌单来源。"""
-        return any((
-            self._wymusic_paths, self._qqmusic_paths,
-            self._wy_daily_list, self._wy_daily_song, self._other_paths,
-        ))
+        return (bool(split_lines(self._playlists))
+                or self._wy_daily_list or self._wy_daily_song)
 
     def _playlist_jobs(self) -> List[PlaylistJob]:
-        """把配置展开成待同步的歌单任务列表。"""
+        """把统一歌单列表展开成待同步任务（平台自动识别，共用一套适配器）。"""
         jobs: List[PlaylistJob] = []
-
-        for line in split_lines(self._qqmusic_paths):
-            playlist_id, playlist, users = parse_playlist_line(line)
-            if not playlist_id:
-                jobs.append(PlaylistJob("QQ音乐", "", [], lambda: [], label=line,
-                                        error="格式应为 歌单ID:播放列表名称[:emby用户名]"))
-                continue
+        entries, errors = parse_playlists(self._playlists)
+        for error in errors:
             jobs.append(PlaylistJob(
-                "QQ音乐", playlist, users,
-                self._make_fetch(
-                    f"QQ音乐歌单[{playlist_id}]",
-                    lambda pid=playlist_id: QQMusicClient().playlist_tracks(pid)),
-                label=f"{playlist_id}:{playlist}"))
-
-        for line in split_lines(self._wymusic_paths):
-            playlist_id, playlist, users = parse_playlist_line(line)
-            if not playlist_id:
-                jobs.append(PlaylistJob("网易云", "", [], lambda: [], label=line,
-                                        error="格式应为 歌单ID:播放列表名称[:emby用户名]"))
-                continue
-            jobs.append(PlaylistJob(
-                "网易云", playlist, users,
-                self._make_fetch(
-                    f"网易云歌单[{playlist_id}]",
-                    lambda pid=playlist_id: self._netease().playlist_tracks(pid)),
-                label=f"{playlist_id}:{playlist}"))
-
-        # 其它平台（酷狗 / 酷我 / 咪咕 / Spotify …）：platform|标识符|名称[:用户]
-        for line in split_lines(self._other_paths):
-            jobs.append(self._other_job(line))
-
+                "歌单配置", "", [], lambda: [],
+                label=f"第{error['line']}行 {error['text']}", error=error["error"]))
+        for item in entries:
+            jobs.append(self._entry_job(item))
         if self._wy_daily_list:
-            jobs.append(PlaylistJob(
-                "每日推荐歌单", "", [], self._fetch_daily_playlists))
+            jobs.append(PlaylistJob("每日推荐歌单", "", [], self._fetch_daily_playlists))
         if self._wy_daily_song:
-            jobs.append(PlaylistJob(
-                "每日推荐歌曲", "每日歌曲推荐", [],
-                self._make_fetch("每日推荐歌曲", self._fetch_daily_songs)))
+            jobs.append(PlaylistJob("每日推荐歌曲", "每日歌曲推荐", [],
+                                    self._make_fetch("每日推荐歌曲", self._fetch_daily_songs)))
         return jobs
+
+    def _entry_job(self, item: Dict[str, Any]) -> PlaylistJob:
+        """一条统一歌单配置 -> 一个同步任务。"""
+        platform = item["platform"]
+        label = f"{platform}:{item['name'] or item['identifier']}"
+        try:
+            adapter = get_platform(platform, self._platform_config())
+        except PlatformError as error:
+            return PlaylistJob(platform_label(platform), "", [], lambda: [],
+                               label=label, error=str(error))
+        if not adapter.available:
+            return PlaylistJob(adapter.label, "", [], lambda: [], label=label,
+                               error=adapter.unavailable_reason or f"{adapter.label}缺少前置配置")
+        identifier = item["identifier"]
+        name = item["name"]
+
+        def fetch() -> List[Tuple[str, List[Track]]]:
+            resolved, tracks = adapter.fetch_playlist(identifier, name)
+            logger.info(f"{adapter.label}歌单[{resolved}]解析到歌曲[{len(tracks)}]首")
+            return [(resolved, tracks)]
+
+        return PlaylistJob(adapter.label, name, item["users"], fetch, label=label)
 
     @staticmethod
     def _make_fetch(label: str, loader: Callable[[], List[Track]],
@@ -1209,23 +1394,6 @@ class MusicSubscribe(_PluginBase):
             logger.info(f"{label}获取歌曲[{len(tracks)}]首")
             return [("", tracks)]
         return fetch
-
-    def _other_job(self, line: str) -> PlaylistJob:
-        """构造一行「其它平台」歌单任务（platform|标识符|名称[:用户]）。"""
-        platform, identifier, playlist, users = parse_platform_line(line)
-        if not platform:
-            return PlaylistJob("其它平台", "", [], lambda: [], label=line,
-                              error="格式应为 平台|标识符|播放列表名称[:emby用户名]")
-        adapter = get_platform(platform, self._config)
-        if not adapter.available:
-            reason = adapter.unavailable_reason or f"平台[{platform}]不可用"
-            return PlaylistJob(adapter.label, "", [], lambda: [], label=line, error=reason)
-        # 闭包里捕获 platform / identifier，避免循环变量串味
-        def fetch() -> List[Tuple[str, List[Track]]]:
-            resolved, tracks = adapter.fetch_playlist(identifier)
-            logger.info(f"{adapter.label}歌单[{resolved}]解析到歌曲[{len(tracks)}]首")
-            return [(resolved, tracks)]
-        return PlaylistJob(adapter.label, playlist, users, fetch, label=f"{platform}:{playlist}")
 
     def _fetch_daily_playlists(self) -> List[Tuple[str, List[Track]]]:
         """每日推荐歌单：网易云每天推荐多个歌单，逐个展开成播放列表。"""

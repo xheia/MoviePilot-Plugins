@@ -27,6 +27,8 @@
         @click="switchView('pending')">待订阅清单</button>
       <button type="button" :class="['ms-tab', { 'ms-tab--active': view === 'history' }]"
         @click="switchView('history')">订阅历史</button>
+      <button type="button" :class="['ms-tab', { 'ms-tab--active': view === 'sync' }]"
+        @click="switchView('sync')">上次同步</button>
     </div>
 
     <!-- 概览 -->
@@ -74,6 +76,9 @@
     <div class="ms-toolbar">
       <div v-if="view === 'pending'" class="ms-toolbar__group">
         <v-btn size="small" variant="tonal" @click="selectCurrentPage">选择当前页</v-btn>
+        <v-btn size="small" variant="tonal" @click="grouped = !grouped">
+          {{ grouped ? '收起分组' : '按歌单分组' }}
+        </v-btn>
         <v-btn size="small" variant="tonal" @click="selectAll('song')">全选</v-btn>
         <v-btn size="small" variant="tonal" @click="invert">
           反选
@@ -96,6 +101,19 @@
     <div class="ms-body">
       <div v-if="loading" class="ms-empty">加载中…</div>
       <template v-else>
+        <div v-if="view === 'pending' && grouped" class="ms-groups">
+          <div v-for="g in playlistGroups" :key="g.key" class="ms-group">
+            <div class="ms-group__head">
+              <span class="ms-group__title">{{ g.source || '未知来源' }} · {{ g.playlist || '歌单' }}
+                （{{ g.items.length }} 首缺歌）</span>
+              <v-btn size="x-small" variant="text" @click="selectGroup(g)">勾选本组</v-btn>
+              <v-btn size="x-small" variant="tonal" color="primary" :disabled="subscribing"
+                @click="subscribeGroup(g)">订阅本组</v-btn>
+            </div>
+          </div>
+          <p v-if="!playlistGroups.length" class="ms-hint">当前筛选下没有可分组的缺歌。</p>
+        </div>
+
         <table v-if="view === 'pending' && pagedRows.length" class="ms-table">
           <thead>
             <tr>
@@ -118,6 +136,7 @@
               </td>
               <td class="col-pick">
                 <input type="radio" :name="`pick-${row.seq}`" :checked="picks[row.seq] === 'album'"
+                  :disabled="!row.album_subscribable" :title="row.subscribe_note"
                   @change="pick(row, 'album')" />
               </td>
               <td>
@@ -128,6 +147,7 @@
                   <span v-if="row.subscribe_message" class="ms-fail"> ·
                     上次订阅失败：{{ row.subscribe_message }}</span>
                   <span v-if="row.retry_in > 0" class="ms-cool"> · {{ retryText(row.retry_in) }}后自动重试</span>
+                  <span class="ms-gran"> · {{ row.subscribe_note || '按单曲订阅' }}</span>
                 </div>
               </td>
               <td class="col-dur">{{ row.duration_text || '-' }}</td>
@@ -185,6 +205,41 @@
           </tbody>
         </table>
 
+        <div v-else-if="view === 'sync'" class="ms-sync">
+          <div v-if="!stats.start_time" class="ms-empty">
+            还没有同步记录 —— 到配置页填好歌单后点「立即同步一次」。
+          </div>
+          <template v-else>
+            <p class="ms-metrics">
+              上次开始 {{ stats.start_time }} · 耗时 {{ stats.duration || 0 }} 秒 ·
+              库内缺失 {{ stats.missing || 0 }} 首
+              <span v-if="stats.error"> · 异常：{{ stats.error }}</span>
+            </p>
+            <table class="ms-table">
+              <thead>
+                <tr><th>数据源</th><th>播放列表</th><th class="col-dur">曲目</th>
+                  <th class="col-dur">新增</th><th class="col-dur">缺失</th><th>结果 / 修复建议</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, i) in stats.playlists || []" :key="i" :class="{ 'ms-row--fail': row.status === 'error' }">
+                  <td>{{ row.source || '-' }}</td>
+                  <td>{{ row.name || '-' }}</td>
+                  <td class="col-dur">{{ row.total || 0 }}</td>
+                  <td class="col-dur">{{ row.added || 0 }}</td>
+                  <td class="col-dur">{{ row.missing || 0 }}</td>
+                  <td>
+                    <span :class="['ms-chip', row.status === 'ok' ? 'ms-chip--ok' : 'ms-chip--err']">
+                      {{ row.status === 'ok' ? '成功' : (row.status === 'stale' ? '沿用快照' : '失败') }}
+                    </span>
+                    <span v-if="row.message"> {{ row.message }}</span>
+                    <div v-if="row.hint" class="ms-hint">{{ row.hint }}</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+        </div>
+
         <v-alert v-else-if="keyword || sourceFilter" density="compact" type="info" variant="tonal">
           没有匹配的记录，换个关键词试试。
         </v-alert>
@@ -232,7 +287,7 @@
       <v-btn color="primary" variant="flat" prepend-icon="mdi-bell-plus-outline" :disabled="!pickedCount"
         :loading="subscribing" @click="subscribePicked">订阅</v-btn>
     </footer>
-    <footer v-else class="ms-foot">
+    <footer v-else-if="view === 'history'" class="ms-foot">
       <span class="ms-foot__count">共 {{ historySummary.total }} 条订阅历史（歌曲
         {{ historySummary.song }} / 专辑 {{ historySummary.album }}），清理历史不会影响宿主的订阅列表</span>
       <v-spacer />
@@ -261,8 +316,9 @@ const error = ref('')
 const result = ref('')
 const resultLevel = ref('success')
 
-// pending = 待订阅清单，history = 订阅历史
+// pending = 待订阅清单，history = 订阅历史，sync = 上次同步
 const view = ref('pending')
+const grouped = ref(false)
 
 const items = ref([])
 const historyItems = ref([])
@@ -336,7 +392,31 @@ const historyRows = computed(() => {
   return list
 })
 
-const rows = computed(() => (view.value === 'history' ? historyRows.value : pendingRows.value))
+const rows = computed(() => {
+  if (view.value === 'sync') return []
+  return view.value === 'history' ? historyRows.value : pendingRows.value
+})
+
+// 按「来源 + 歌单」分组：可一次订阅某个歌单下的全部缺歌
+const playlistGroups = computed(() => {
+  const map = new Map()
+  pendingRows.value.forEach(row => {
+    const key = `${row.source || '未知来源'}|${row.playlist || '歌单'}`
+    if (!map.has(key)) map.set(key, { key, source: row.source, playlist: row.playlist, items: [] })
+    map.get(key).items.push(row)
+  })
+  return [...map.values()]
+})
+
+function selectGroup(group) {
+  group.items.forEach(row => { picks[Number(row.seq)] = 'song' })
+}
+
+function subscribeGroup(group) {
+  clearPick()
+  selectGroup(group)
+  return subscribePicked()
+}
 
 const pageCount = computed(() => Math.max(1, Math.ceil(rows.value.length / Number(pageSize.value))))
 const pagedRows = computed(() => {
@@ -499,10 +579,33 @@ function stopBatch() {
   batchAbort.value = true
 }
 
-async function subscribePicked() {
-  const payload = Object.keys(picks)
-    .map(seq => ({ seq: Number(seq), target: picks[seq] }))
+// 勾选「专辑」= 订阅整张专辑：把同专辑的其它缺歌一并作为 cover_seqs 交给后端，
+// 订阅成功后一起出清单，避免同一张专辑被重复订阅多次。
+function buildPayload() {
+  const byAlbum = {}
+  items.value.forEach(row => {
+    const key = `${row.album || ''}|${row.artist || ''}`
+    if (!row.album) return
+    ;(byAlbum[key] ||= []).push(Number(row.seq))
+  })
+  const mainSeqs = new Set(Object.keys(picks).map(Number))
+  return Object.keys(picks)
+    .map(seq => {
+      const target = picks[seq]
+      const row = items.value.find(i => Number(i.seq) === Number(seq))
+      const item = { seq: Number(seq), target }
+      if (target === 'album' && row?.album) {
+        const key = `${row.album}|${row.artist || ''}`
+        const covers = (byAlbum[key] || []).filter(s => s !== Number(seq) && !mainSeqs.has(s))
+        if (covers.length) item.cover_seqs = covers
+      }
+      return item
+    })
     .filter(i => i.target)
+}
+
+async function subscribePicked() {
+  const payload = buildPayload()
   if (!payload.length) return
   // 按「每批 N 条」切批：批间刷新清单与总览，进度即时可见，可中途停止
   const size = Math.max(1, Number(batchSize.value) || 20)
@@ -938,4 +1041,11 @@ button.ms-stat {
   font-size: 0.78rem;
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
+
+.ms-groups { display: grid; gap: 8px; margin: 0 12px 12px; }
+.ms-group { border: 0.5px solid var(--color-border-tertiary); border-radius: 8px; padding: 8px 10px; }
+.ms-group__head { display: flex; gap: 8px; align-items: center; }
+.ms-group__title { flex: 1; font-size: 13px; }
+.ms-gran { color: var(--color-text-secondary); }
+.ms-sync { padding: 0 12px 12px; }
 </style>

@@ -1,4 +1,4 @@
-# 歌单订阅 · 前端（Vue 联邦组件）
+# 歌单同步与订阅 · 前端（Vue 联邦组件）
 
 `plugins.v3/musicsubscribe/frontend`，产出 `dist/assets/remoteEntry.js`，宿主以联邦方式加载
 `./Config`（配置页）与 `./Page`（数据页）。
@@ -14,8 +14,8 @@ frontend/
 │   ├── App.vue         # 本地预览：浅/深色切换 + 窄中宽预览
 │   ├── dev/mockApi.js  # 本地预览用的假接口
 │   └── components/
-│       ├── Config.vue  # 配置页：运行设置 / 网易云登录 / 歌单来源 / 上次同步
-│       └── Page.vue    # 数据页：库内缺失曲目清单（勾选歌曲或专辑后一键订阅）
+│       ├── Config.vue  # 配置页：基本设置 / 歌单列表 / 高级设置（含一键自检、测试读取）
+│       └── Page.vue    # 数据页：待订阅清单 / 订阅历史 / 上次同步（含按歌单分组订阅）
 ```
 
 ## 构建

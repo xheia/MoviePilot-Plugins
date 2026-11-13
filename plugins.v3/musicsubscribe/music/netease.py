@@ -299,44 +299,6 @@ class NeteaseClient:
             "logged_in": code == QR_STATUS_SUCCESS and bool(cookie),
         }
 
-    def send_captcha(self, phone: str) -> Dict[str, Any]:
-        """向手机号发送登录验证码。"""
-        phone = (phone or "").strip()
-        if not phone:
-            raise NeteaseError("手机号为空")
-        return self.request("/captcha/sent", {"phone": phone}, method="POST")
-
-    def login_by_captcha(self, phone: str, captcha: str) -> bool:
-        """手机号 + 短信验证码登录。"""
-        phone = (phone or "").strip()
-        captcha = (captcha or "").strip()
-        if not phone or not captcha:
-            raise NeteaseError("手机号或验证码为空")
-        return self._handle_login(self.request(
-            "/login/cellphone", {"phone": phone, "captcha": captcha}, method="POST"))
-
-    def login_by_password(self, account: str, password: str) -> bool:
-        """手机号或邮箱 + 密码登录。"""
-        account = (account or "").strip()
-        password = (password or "").strip()
-        if not account or not password:
-            raise NeteaseError("账号或密码为空")
-        if account.isdigit():
-            return self._handle_login(self.request(
-                "/login/cellphone", {"phone": account, "password": password}, method="POST"))
-        return self._handle_login(self.request(
-            "/login", {"email": account, "password": password}, method="POST"))
-
-    def login_by_cookie(self, cookie: str) -> bool:
-        """使用粘贴的 Cookie 登录（先落盘再校验状态）。"""
-        if not self.save_cookie(cookie):
-            raise NeteaseError("Cookie 缺少 MUSIC_U 等登录标识")
-        nickname = self.login_status()
-        if not nickname:
-            raise NeteaseError("Cookie 已保存，但 ncm-api 返回未登录状态，请检查是否完整或已失效")
-        logger.info(f"网易云 Cookie 校验通过，当前账号：{nickname}")
-        return True
-
     def logout(self) -> None:
         """退出登录并清理本地 Cookie。"""
         self._ensure_cookie_loaded()

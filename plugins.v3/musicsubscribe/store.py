@@ -121,6 +121,8 @@ class PendingStore:
                 "album_id": str(item.get("album_id") or ""),
                 # 来源链接（歌曲 / 专辑 / 歌手）随记录一起算好，UI 直接展示，无需再查
                 "links": _source_links(item),
+                # 订阅粒度：有专辑名才可能按整张专辑订阅（宿主按名称搜索专辑）
+                "album_subscribable": bool(item.get("album")),
                 "hits": hits,
                 "first_time": now,
                 "last_time": now,

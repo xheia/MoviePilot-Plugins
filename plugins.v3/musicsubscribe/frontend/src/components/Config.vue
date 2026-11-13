@@ -1,6 +1,5 @@
 <template>
   <section class="ms-config">
-    <!-- 头部 -->
     <header class="ms-head">
       <div class="ms-head__brand">
         <div class="ms-head__logo"><v-icon icon="mdi-music-note" size="20" /></div>
@@ -10,270 +9,151 @@
             <v-icon icon="mdi-chevron-right" size="13" />
             <span>插件</span>
           </div>
-          <h1 class="ms-head__title">歌单订阅</h1>
+          <h1 class="ms-head__title">歌单同步与订阅</h1>
         </div>
       </div>
       <div class="ms-head__actions">
-        <span v-if="loggedIn" class="ms-chip ms-chip--ok">
-          <v-icon icon="mdi-account-music" size="14" />{{ username }}
-        </span>
-        <span v-else-if="loaded" class="ms-chip ms-chip--muted">
-          <v-icon icon="mdi-account-off" size="14" />网易云未登录
-        </span>
+        <span class="ms-chip ms-chip--muted">同步歌单 · 订阅缺歌</span>
         <span v-if="dirty" class="ms-chip ms-chip--warn">有改动未保存</span>
         <v-btn class="ms-head__save" color="primary" variant="flat" prepend-icon="mdi-content-save-outline"
-          :loading="saving" @click="save">
-          保存
-        </v-btn>
+          :loading="saving" @click="save">保存</v-btn>
         <v-btn icon="mdi-close" size="small" variant="text" :aria-label="'关闭'" @click="emit('close')" />
       </div>
     </header>
 
     <v-tabs v-model="tab" color="primary" density="compact">
-      <v-tab value="run">运行设置</v-tab>
-      <v-tab value="netease">网易云</v-tab>
-      <v-tab value="sources">歌单来源</v-tab>
-      <v-tab value="result">上次同步</v-tab>
+      <v-tab value="basic">基本设置</v-tab>
+      <v-tab value="playlists">歌单列表</v-tab>
+      <v-tab value="advanced">高级设置</v-tab>
     </v-tabs>
 
     <v-alert v-if="error" class="ma-3 mb-0" density="compact" type="warning" variant="tonal">{{ error }}</v-alert>
 
     <div class="ms-body">
       <v-skeleton-loader v-if="loading" type="article, article" />
-
       <template v-else>
-        <!-- 运行设置 -->
-        <template v-if="tab === 'run'">
+        <!-- 基本设置：首次使用只需 3 步 -->
+        <template v-if="tab === 'basic'">
           <section class="ms-section">
-            <h3 class="ms-section__title">调度</h3>
-            <v-switch v-model="form.enabled" color="primary" inset>
-              <template #label><span class="ms-label">启用插件</span></template>
-            </v-switch>
-            <p class="ms-hint">关闭后不再注册定时任务，也无法手动运行。</p>
-            <v-text-field v-model="form.cron" placeholder="0 4 * * *" hint="五位 cron 表达式，留空表示不定时运行"
-              label="定时同步周期" persistent-hint />
-          </section>
-
-          <v-divider />
-
-          <section class="ms-section">
-            <h3 class="ms-section__title">缺失曲目订阅</h3>
-            <v-text-field v-model="form.subscribe_user" label="订阅人" placeholder="歌单订阅"
-              hint="写到宿主订阅记录的「用户」栏位上，便于在订阅列表里区分是谁订的" persistent-hint />
+            <h3 class="ms-section__title">首次使用只需 3 步</h3>
+            <p class="ms-hint">
+              ① 填 ncm-api 地址 → ② 选媒体服务器 → ③ 到「歌单列表」粘贴歌单链接。
+              插件做两件事：把歌单同步成 Plex / Emby 播放列表，把曲库里缺的歌汇总成订阅清单，
+              由你决定按歌曲、专辑或整单订阅。
+            </p>
             <div class="ms-row">
-              <v-text-field v-model.number="form.subscribe_workers" class="ms-row__grow" type="number" min="1"
-                max="8" step="1" label="订阅并发数" hint="同时搜索 / 识别 / 订阅的条数（1-8）" persistent-hint />
-            </div>
-            <v-switch v-model="form.immediate_search" color="primary" inset>
-              <template #label><span class="ms-label">订阅后立即搜索</span></template>
-            </v-switch>
-            <p class="ms-hint">开启时订阅成功即送入宿主的原生搜索队列（等同手动点「搜索」）并后台唤醒；
-              关闭则等宿主自己的调度处理。</p>
-            <v-switch v-model="form.library_index" color="primary" inset>
-              <template #label><span class="ms-label">启用曲库索引</span></template>
-            </v-switch>
-            <p class="ms-hint">开启时每轮同步先把整个音乐库拉一次建立索引，逐曲匹配不再请求媒体库
-              （几千首的库也能把媒体库请求压到 1 次）；关闭后按老办法每首歌检索一次。</p>
-            <p class="ms-hint">缺失曲目的搜索、识别、订阅都走宿主的官方音乐接口，插件不指定任何音乐来源
-              （搜哪些库由宿主自己的音乐元数据源设置决定）。</p>
-          </section>
-
-          <v-divider />
-
-          <section class="ms-section">
-            <h3 class="ms-section__title">媒体服务器</h3>
-            <v-select v-model="form.media_server" :items="mediaServers" multiple chips closable-chips
-              label="同步到哪些媒体服务器" placeholder="请选择已启用的媒体服务器" />
-            <p class="ms-hint">列表来自「设置 → 媒体服务器」里已启用的服务器，支持多选。</p>
-            <v-switch v-model="form.exact_match" color="primary" inset>
-              <template #label><span class="ms-label">曲目精确匹配</span></template>
-            </v-switch>
-            <p class="ms-hint">开启时按「歌名 + 歌手」精确判断曲库是否已存在；关闭后仅按歌名模糊匹配，
-              匹配更宽松但可能并入同名不同版本的曲目。</p>
-          </section>
-        </template>
-
-        <!-- 网易云 -->
-        <template v-else-if="tab === 'netease'">
-          <section class="ms-section">
-            <h3 class="ms-section__title">ncm-api 服务</h3>
-            <div class="ms-row">
-              <v-text-field v-model="form.ncm_api_url" class="ms-row__grow" label="服务地址"
+              <v-text-field v-model="form.ncm_api_url" class="ms-row__grow" label="ncm-api 服务地址"
                 placeholder="http://192.168.1.100:1630" />
               <v-btn class="ms-row__btn" variant="tonal" :loading="probing" @click="probe">探测连通性</v-btn>
             </div>
-            <p class="ms-hint">网易云的登录与取数都通过本地部署的 ncm-api 容器完成；
-              容器内的 3000 端口建议映射到宿主的 1630 端口，避免和 MoviePilot 冲突。</p>
+            <p class="ms-hint">网易云的取数与登录都通过本地 ncm-api 容器；容器内 3000 端口建议映射到宿主 1630。</p>
             <v-alert v-if="probeResult" :type="probeResult.code === 0 ? 'success' : 'error'" density="compact"
               variant="tonal" class="mt-2">{{ probeResult.message }}</v-alert>
+            <v-select v-model="form.media_server" :items="mediaServers" multiple chips closable-chips
+              label="同步到哪些媒体服务器" placeholder="请选择已启用的媒体服务器" />
+            <p class="ms-hint">列表来自「设置 → 媒体服务器」里已启用的服务器，支持多选。</p>
           </section>
 
           <v-divider />
 
           <section class="ms-section">
-            <h3 class="ms-section__title">登录</h3>
+            <h3 class="ms-section__title">一键自检</h3>
+            <p class="ms-hint">逐项检查服务连通、媒体服务器、歌单格式与宿主音乐订阅能力；配错了会直接告诉你要改哪里。</p>
+            <v-btn variant="tonal" prepend-icon="mdi-stethoscope" :loading="checking" @click="runCheck">开始自检</v-btn>
+            <div v-if="checkResult" class="ms-check">
+              <div v-for="c in checkResult.checks" :key="c.key" :class="['ms-check__row', 'ms-check--' + c.state]">
+                <span class="ms-check__state" />
+                <span class="ms-check__title">{{ c.title }}</span>
+                <span class="ms-check__text">{{ c.message }}<span v-if="c.hint" class="ms-check__hint"> · {{ c.hint }}</span></span>
+              </div>
+            </div>
+          </section>
+        </template>
+
+        <!-- 歌单列表：一个框 + 自动识别 -->
+        <template v-else-if="tab === 'playlists'">
+          <section class="ms-section">
+            <h3 class="ms-section__title">歌单列表</h3>
+            <p class="ms-hint">
+              每行一条，<b>直接粘贴歌单链接就能自动识别平台</b>（网易云 / QQ音乐 / Spotify）。
+              也可以写 <code>歌单ID:播放列表名</code>（纯数字按网易云），或 <code>qq:123456:名称</code> 指定平台。
+              末尾可加 <code>:张三,李四</code> 做 Emby 多用户隔离；<code>#</code> 开头是注释。
+            </p>
+            <v-textarea v-model="form.playlists" rows="8" auto-grow label="每行一个歌单"
+              placeholder="https://music.163.com/playlist?id=2388086885:我喜欢的音乐&#10;qq:8888888888:QQ 精选" />
+            <div class="ms-lines">
+              <div v-for="line in parsedLines" :key="line.no" :class="['ms-line', line.ok ? '' : 'ms-line--err']">
+                <span class="ms-line__no">第 {{ line.no }} 行</span>
+                <span class="ms-line__text">{{ line.ok ? (line.label + ' · ' + line.name) : line.error }}</span>
+                <span v-if="lineTests[line.no]" class="ms-line__text">{{ lineTests[line.no] }}</span>
+                <v-btn v-if="line.ok" size="x-small" variant="text" :loading="!!testing[line.no]"
+                  @click="testLine(line)">测试读取</v-btn>
+              </div>
+              <p v-if="!parsedLines.length" class="ms-hint">列表为空：先粘贴一条歌单再点「测试读取」。</p>
+            </div>
+            <p class="ms-hint">「测试读取」会真的去平台取一次歌单，返回曲目数与前几首，保存前就能确认配置对不对。</p>
+          </section>
+        </template>
+
+        <!-- 高级设置：低频项折叠 -->
+        <template v-else>
+          <section class="ms-section">
+            <h3 class="ms-section__title">定时同步</h3>
+            <v-text-field v-model="form.cron" placeholder="0 4 * * *"
+              hint="五位 cron 表达式，留空表示不定时，只能手动点「立即同步一次」" label="定时周期" persistent-hint />
+          </section>
+          <v-divider />
+          <section class="ms-section">
+            <h3 class="ms-section__title">曲库匹配</h3>
+            <v-switch v-model="form.exact_match" color="primary" inset>
+              <template #label><span class="ms-label">曲目精确匹配</span></template>
+            </v-switch>
+            <p class="ms-hint">开启（默认）：歌名命中后「歌名 + 专辑名」或「歌名 + 歌手」任一命中即算匹配，专辑优先、同曲多版本取码率最高；关闭：只按歌名模糊匹配，更宽松但可能并入同名不同版本。</p>
+          </section>
+          <v-divider />
+          <section class="ms-section">
+            <h3 class="ms-section__title">缺失订阅</h3>
+            <v-text-field v-model="form.subscribe_user" label="订阅人" placeholder="歌单订阅"
+              hint="写到宿主订阅记录的「用户」栏位，便于在订阅列表里区分来源" persistent-hint />
+            <v-text-field v-model.number="form.subscribe_workers" type="number" min="1" max="8" step="1"
+              label="订阅并发数" hint="同时搜索 / 识别 / 订阅的条数（1-8）" persistent-hint />
+            <p class="ms-hint">订阅走宿主官方音乐接口，插件不指定音乐来源；搜哪些库由「设置 → 音乐元数据源」决定，没启用会订阅失败。</p>
+          </section>
+          <v-divider />
+          <section class="ms-section">
+            <h3 class="ms-section__title">网易云登录（仅每日推荐需要）</h3>
+            <p class="ms-hint">同步公开歌单不需要登录。下面两个开关每天会新建播放列表，按需开启。</p>
             <div class="ms-login-state">
               <span :class="['ms-chip', loggedIn ? 'ms-chip--ok' : 'ms-chip--muted']">
                 <v-icon :icon="loggedIn ? 'mdi-account-music' : 'mdi-account-off'" size="14" />
                 {{ loggedIn ? `已登录：${username}` : '未登录' }}
               </span>
-              <v-btn size="small" variant="tonal" color="error" prepend-icon="mdi-logout" :disabled="!loggedIn"
-                :loading="logouting" @click="logout">退出登录</v-btn>
+              <v-btn size="small" variant="tonal" prepend-icon="mdi-qrcode" :loading="qrLoading" @click="getQrcode">扫码登录</v-btn>
+              <v-btn size="small" variant="tonal" color="error" prepend-icon="mdi-logout" :disabled="!loggedIn" @click="logout">退出</v-btn>
             </div>
-
-            <!-- 扫码登录（插件只提供这一种登录方式） -->
-            <v-btn class="mt-3" color="primary" variant="tonal" prepend-icon="mdi-qrcode" :loading="qrLoading"
-              @click="getQrcode">获取二维码</v-btn>
-            <div v-if="qrimg" class="ms-qr">
-              <img :src="qrimg" alt="网易云扫码二维码" />
-              <div class="ms-qr__tip">{{ qrMessage || '请使用网易云音乐 App 扫码' }}</div>
-            </div>
-
-            <div v-if="loginResult" class="mt-3">
-              <v-alert :type="loginResult.code === 0 ? 'success' : 'error'" density="compact" variant="tonal">
-                {{ loginResult.message }}
-              </v-alert>
-            </div>
-          </section>
-        </template>
-
-        <!-- 歌单来源 -->
-        <template v-else-if="tab === 'sources'">
-          <section class="ms-section">
-            <h3 class="ms-section__title">网易云歌单</h3>
-            <v-textarea v-model="form.wymusic_paths" rows="4" auto-grow label="歌单同步设置"
-              placeholder="每行一条：歌单ID:播放列表名称[:emby用户名]" />
-            <p class="ms-hint">
-              示例：<code>2388086885:我喜欢的音乐</code>；Emby 多用户隔离时写
-              <code>2388086885:我喜欢的音乐:张三,李四</code>。也支持直接粘贴歌单链接。
-            </p>
+            <div v-if="qrimg" class="ms-qr"><img :src="qrimg" alt="网易云扫码二维码" /><div class="ms-qr__tip">{{ qrMessage }}</div></div>
             <v-switch v-model="form.wy_daily_list" color="primary" inset>
               <template #label><span class="ms-label">同步每日推荐歌单</span></template>
             </v-switch>
             <v-switch v-model="form.wy_daily_song" color="primary" inset>
               <template #label><span class="ms-label">同步每日推荐歌曲</span></template>
             </v-switch>
-            <p class="ms-hint">每日推荐需要网易云登录态，未登录时该任务会跳过并在日志里说明原因。</p>
           </section>
-
           <v-divider />
-
           <section class="ms-section">
-            <h3 class="ms-section__title">QQ 音乐歌单</h3>
-            <v-textarea v-model="form.qqmusic_paths" rows="3" auto-grow label="歌单同步设置"
-              placeholder="每行一条：歌单ID:播放列表名称[:emby用户名]" />
-          </section>
-
-          <v-divider />
-
-          <section class="ms-section">
-            <h3 class="ms-section__title">其它平台歌单</h3>
-            <v-textarea v-model="form.other_paths" rows="4" auto-grow label="歌单同步设置"
-              placeholder="每行一条：平台|标识符|播放列表名称[:emby用户名]&#10;例：spotify|https://open.spotify.com/playlist/xxx|每日推荐&#10;kugou|12345|华语精选" />
-            <p class="ms-hint">用 <code>|</code> 分隔（因为标识符可能是 URL）。支持的标识：
-              <code>spotify</code> / <code>kugou</code> / <code>kuwo</code> / <code>migu</code>。</p>
-          </section>
-
-          <v-divider />
-
-          <section class="ms-section">
-            <h3 class="ms-section__title">Spotify 凭据</h3>
+            <h3 class="ms-section__title">Spotify 凭据（仅 Spotify 歌单需要）</h3>
             <div class="ms-row">
-              <v-text-field v-model="form.spotify_client_id" label="Client ID" class="ms-row__grow"
-                placeholder="Spotify 开发者后台申请" />
-              <v-text-field v-model="form.spotify_client_secret" label="Client Secret"
-                class="ms-row__grow" type="password" placeholder="Client Secret" />
+              <v-text-field v-model="form.spotify_client_id" label="Client ID" class="ms-row__grow" />
+              <v-text-field v-model="form.spotify_client_secret" label="Client Secret" class="ms-row__grow" type="password" />
             </div>
-            <p class="ms-hint">仅 Spotify 歌单需要。在
-              <code>https://developer.spotify.com/dashboard</code> 创建 App 后取用。</p>
-          </section>
-
-          <v-divider />
-
-          <section class="ms-section" v-if="platforms.length">
-            <h3 class="ms-section__title">平台可用性</h3>
-            <div class="ms-platforms">
-              <div v-for="p in platforms" :key="p.name" :class="['ms-platform', p.available ? 'ms-platform--ok' : 'ms-platform--off']">
-                <span class="ms-platform__name">{{ p.label }}</span>
-                <span class="ms-platform__state">{{ p.available ? '可用' : (p.reason || '不可用') }}</span>
-              </div>
-            </div>
-          </section>
-        </template>
-
-        <!-- 上次同步 -->
-        <template v-else>
-          <section class="ms-section" v-if="!stats.start_time">
-            <v-alert density="compact" type="info" variant="tonal">还没有同步记录，配置保存后手动运行一次即可。</v-alert>
-          </section>
-          <section class="ms-section" v-else>
-            <div class="ms-stats">
-              <div class="ms-stat"><span class="ms-stat__num">{{ stats.duration || 0 }}</span><span
-                  class="ms-stat__label">耗时（秒）</span></div>
-              <div class="ms-stat"><span class="ms-stat__num">{{ stats.missing || 0 }}</span><span
-                  class="ms-stat__label">库内缺失</span></div>
-              <div class="ms-stat"><span class="ms-stat__num">{{ (stats.playlists || []).length }}</span><span
-                  class="ms-stat__label">歌单数</span></div>
-              <div class="ms-stat"><span class="ms-stat__num">{{ addedTotal }}</span><span
-                  class="ms-stat__label">新增曲目</span></div>
-              <div class="ms-stat">
-                <span class="ms-stat__num">{{ metrics.index_entries || 0 }}</span><span
-                  class="ms-stat__label">{{ metrics.used_index ? '索引曲目' : '未用索引' }}</span>
-              </div>
-              <div class="ms-stat">
-                <span class="ms-stat__num">{{ metrics.library_requests || 0 }}</span><span
-                  class="ms-stat__label">媒体库请求</span>
-              </div>
-            </div>
-            <p class="ms-hint">
-              上次开始时间：{{ stats.start_time }}<span v-if="stats.error">（异常：{{ stats.error }}）</span>
-              <span v-if="running" class="ms-chip ms-chip--warn">同步进行中</span>
-              <span v-else-if="stats.skipped_at" class="ms-chip ms-chip--muted">
-                {{ stats.skipped_at }} 有一次触发被跳过（已有同步在跑）
-              </span>
-            </p>
-            <p class="ms-hint">
-              分段耗时：拉取歌单 {{ metrics.fetch_seconds ?? 0 }} 秒 ·
-              推送播放列表 {{ metrics.push_seconds ?? 0 }} 秒 ·
-              登记缺失 {{ metrics.missing_seconds ?? 0 }} 秒
-              <template v-if="metrics.reused_snapshot">（{{ metrics.reused_snapshot }} 个歌单读取失败，沿用了上次快照）</template>
-            </p>
-            <table v-if="(stats.playlists || []).length" class="ms-table">
-              <thead>
-                <tr>
-                  <th>数据源</th>
-                  <th>播放列表</th>
-                  <th class="num">曲目</th>
-                  <th class="num">新增</th>
-                  <th class="num">缺失</th>
-                  <th>结果</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(p, i) in stats.playlists" :key="i">
-                  <td>{{ p.source }}</td>
-                  <td>{{ p.name }}</td>
-                  <td class="num">{{ p.total || 0 }}</td>
-                  <td class="num">{{ p.added || 0 }}</td>
-                  <td class="num">{{ p.missing || 0 }}</td>
-                  <td>
-                    <span :class="['ms-chip', p.status === 'ok' ? 'ms-chip--ok' : 'ms-chip--err']">
-                      {{ p.status === 'ok' ? '成功' : '失败' }}
-                    </span>
-                    <span v-if="p.message" class="ms-table__note">{{ p.message }}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <p class="ms-hint">在 developer.spotify.com/dashboard 创建 App 后取用；只支持公开歌单。</p>
           </section>
         </template>
       </template>
     </div>
 
-    <!-- 底部动作条 -->
     <footer class="ms-foot">
-      <v-btn variant="tonal" prepend-icon="mdi-play-circle-outline" :disabled="!form.enabled" :loading="running"
-        @click="runOnce">立即运行一次</v-btn>
+      <v-btn variant="tonal" prepend-icon="mdi-play-circle-outline" :loading="running" @click="runOnce">立即同步一次</v-btn>
       <v-spacer />
       <v-btn variant="text" prepend-icon="mdi-format-list-bulleted" @click="emit('switch')">查看缺失清单</v-btn>
     </footer>
@@ -291,68 +171,105 @@ const emit = defineEmits(['save', 'close', 'switch', 'layout'])
 emit('layout', { maxWidth: '60rem' })
 
 const PLUGIN = 'plugin/MusicSubscribe'
-
 const DEFAULTS = {
-  enabled: false,
-  cron: '',
+  ncm_api_url: '',
+  playlists: '',
   media_server: [],
+  cron: '',
   exact_match: true,
   subscribe_user: '歌单订阅',
   subscribe_workers: 2,
-  immediate_search: true,
-  library_index: true,
-  ncm_api_url: '',
-  wymusic_paths: '',
   wy_daily_list: false,
   wy_daily_song: false,
-  qqmusic_paths: '',
   spotify_client_id: '',
   spotify_client_secret: '',
-  other_paths: '',
 }
 
-const tab = ref('run')
+const tab = ref('basic')
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
-const loaded = ref(false)
-
 const form = reactive({ ...DEFAULTS })
 let baseline = JSON.stringify({ ...DEFAULTS })
-
 const mediaServers = ref([])
-const platforms = ref([])
 const username = ref('')
 const loggedIn = computed(() => !!username.value)
-const stats = ref({})
-
-// 扫码登录的结果提示（不落配置）
-const loginResult = ref(null)
-
-const qrimg = ref('')
-const qrKey = ref('')
-const qrMessage = ref('')
-const qrLoading = ref(false)
-let qrTimer = null
+const dirty = computed(() => JSON.stringify({ ...form }) !== baseline)
 
 const probeResult = ref(null)
 const probing = ref(false)
-const logouting = ref(false)
+const checkResult = ref(null)
+const checking = ref(false)
 const running = ref(false)
-
-const addedTotal = computed(() =>
-  (stats.value.playlists || []).reduce((sum, p) => sum + (p.added || 0), 0))
-
-// 分段耗时 / 索引 / 媒体库请求等运行指标（v2.4.0 新增）
-const metrics = computed(() => stats.value.metrics || {})
-
-const dirty = computed(() => JSON.stringify({ ...form }) !== baseline)
+const lineTests = reactive({})
+const testing = reactive({})
+const qrimg = ref('')
+const qrMessage = ref('')
+const qrLoading = ref(false)
+let qrKey = ''
+let qrTimer = null
+let runTimer = null
 
 function call(method, path, data) {
   const fn = props?.api?.[method]
   if (typeof fn !== 'function') throw new Error('API 不可用')
   return data === undefined ? fn(path) : fn(path, data)
 }
+
+function pickKnown(raw) {
+  const out = {}
+  Object.keys(DEFAULTS).forEach(k => {
+    if (raw[k] !== undefined && raw[k] !== null) out[k] = raw[k]
+  })
+  return out
+}
+
+function inspectLine(line) {
+  const LABELS = { netease: '网易云', qq: 'QQ音乐', spotify: 'Spotify' }
+  let platform = '', name = '', error = ''
+  if (line.includes('|')) {
+    const parts = line.split('|')
+    const key = (parts[0] || '').trim().toLowerCase()
+    const alias = { '163': 'netease', 'netease': 'netease', '网易云': 'netease', 'qq': 'qq', 'qqmusic': 'qq', 'qq音乐': 'qq', 'spotify': 'spotify' }
+    platform = alias[key] || ''
+    name = (parts[2] || '').split(':')[0].trim()
+    if (!platform) error = '该平台不支持或写法不对（已下线酷狗 / 酷我 / 咪咕）'
+    else if (parts.length < 3 || !name) error = '格式不对：平台|标识符|播放列表名'
+  } else if (/^https?:\/\//i.test(line)) {
+    if (/163\.com/i.test(line)) platform = 'netease'
+    else if (/qq\.com/i.test(line)) platform = 'qq'
+    else if (/spotify\.com/i.test(line)) platform = 'spotify'
+    const tail = line.match(/(?:id=\d+|\/playlist\/[A-Za-z0-9]+)[:：\s]+(.+)$/)
+    name = tail ? tail[1].split(/[:：]/)[0].trim() : '(用平台歌单名)'
+    if (!platform) error = '认不出链接属于哪个平台（支持网易云 / QQ音乐 / Spotify）'
+  } else {
+    const m = line.match(/^([A-Za-z\u4e00-\u9fff]+)\s*[:：]\s*(.+)$/)
+    if (m) {
+      const key = m[1].toLowerCase()
+      const alias = { '163': 'netease', 'netease': 'netease', '网易云': 'netease', 'qq': 'qq', 'qqmusic': 'qq', 'qq音乐': 'qq', 'spotify': 'spotify', 'spot': 'spotify' }
+      platform = alias[key] || ''
+      if (platform) name = m[2].split(/[:：]/)[0].trim()
+    }
+    if (!platform) {
+      const parts = line.split(/[:：]/)
+      if (/^\d+$/.test((parts[0] || '').trim())) platform = 'netease'
+      name = (parts[1] || '').trim()
+    }
+    if (!platform) error = '认不出平台：请在开头写 qq: / spotify:，或直接粘贴歌单链接'
+    else if (!name) error = '缺少播放列表名：在 ID 或链接后加「:名称」'
+  }
+  return { ok: !error, label: LABELS[platform] || platform, name, error }
+}
+
+const parsedLines = computed(() => {
+  const out = []
+  String(form.playlists || '').split('\n').forEach((raw, i) => {
+    const text = raw.trim()
+    if (!text || text.startsWith('#')) return
+    out.push({ no: i + 1, text, ...inspectLine(text) })
+  })
+  return out
+})
 
 async function loadStatus() {
   loading.value = true
@@ -366,25 +283,13 @@ async function loadStatus() {
     form.media_server = Array.isArray(form.media_server) ? form.media_server : []
     baseline = JSON.stringify({ ...form })
     mediaServers.value = Array.isArray(res?.media_servers) ? res.media_servers : []
-    platforms.value = Array.isArray(res?.platforms) ? res.platforms : []
     username.value = res?.username || ''
-    stats.value = res?.stats || {}
     running.value = !!res?.running
-    loaded.value = true
   } catch (e) {
     error.value = '加载插件状态失败：' + (e?.message || e)
   } finally {
     loading.value = false
   }
-}
-
-// 宿主回传的 initialConfig 可能夹带脏键，只取插件认识的
-function pickKnown(raw) {
-  const out = {}
-  Object.keys(DEFAULTS).forEach(k => {
-    if (raw[k] !== undefined && raw[k] !== null) out[k] = raw[k]
-  })
-  return out
 }
 
 async function save() {
@@ -404,141 +309,121 @@ async function probe() {
   probing.value = true
   probeResult.value = null
   try {
-    const url = encodeURIComponent(form.ncm_api_url || '')
-    probeResult.value = await call('get', `${PLUGIN}/probe?api_url=${url}`)
+    probeResult.value = await call('get', `${PLUGIN}/probe?api_url=${encodeURIComponent(form.ncm_api_url || '')}`)
   } catch (e) {
-    probeResult.value = { code: 1, message: '连接失败：' + (e?.message || e) }
+    probeResult.value = { code: 1, message: '探测失败：' + (e?.message || e) }
   } finally {
     probing.value = false
   }
 }
 
-async function getQrcode() {
-  qrLoading.value = true
+async function runCheck() {
+  checking.value = true
   error.value = ''
   try {
-    const res = await call('post', `${PLUGIN}/qrcode`)
-    if (res?.code !== 0) throw new Error(res?.message || '获取二维码失败')
-    qrimg.value = res.qrimg || ''
-    qrKey.value = res.key || ''
-    qrMessage.value = res.message || ''
-    startQrPoll()
+    const res = await call('get', `${PLUGIN}/check`)
+    checkResult.value = res?.code === 0 ? res : null
+    if (res?.code !== 0) error.value = res?.message || '自检失败'
+    else if (!res.ready) error.value = '自检发现阻塞项，按上面红字提示修改后再保存 / 运行。'
   } catch (e) {
-    error.value = '获取二维码失败：' + (e?.message || e)
+    error.value = '自检失败：' + (e?.message || e)
   } finally {
-    qrLoading.value = false
+    checking.value = false
   }
 }
 
-function startQrPoll() {
-  stopQrPoll()
-  if (!qrKey.value) return
-  qrTimer = setInterval(async () => {
-    try {
-      const res = await call('get', `${PLUGIN}/qrcode/status?key=${encodeURIComponent(qrKey.value)}`)
-      qrMessage.value = res?.message || qrMessage.value
-      if (res?.logged_in) {
-        stopQrPoll()
-        qrimg.value = ''
-        username.value = res?.username || await refreshUsername()
-        loginResult.value = { code: 0, message: `登录成功：${username.value}` }
-      } else if (res?.status === 800) {
-        // 二维码过期
-        stopQrPoll()
-        qrMessage.value = '二维码已过期，请重新获取'
-      }
-    } catch (e) {
-      stopQrPoll()
-      qrMessage.value = '查询扫码状态失败：' + (e?.message || e)
-    }
-  }, 2000)
-}
-
-function stopQrPoll() {
-  if (qrTimer) {
-    clearInterval(qrTimer)
-    qrTimer = null
-  }
-}
-
-async function refreshUsername() {
+async function testLine(line) {
+  testing[line.no] = true
   try {
-    const res = await call('get', `${PLUGIN}/status`)
-    return res?.username || ''
-  } catch {
-    return ''
-  }
-}
-
-async function logout() {
-  logouting.value = true
-  try {
-    const res = await call('post', `${PLUGIN}/logout`)
-    loginResult.value = { code: res?.code === 0 ? 0 : 1, message: res?.message || '已退出登录' }
-    if (res?.code === 0) {
-      username.value = ''
-      qrimg.value = ''
-      stopQrPoll()
-    }
+    const res = await call('post', `${PLUGIN}/playlists/test`, { line: line.text })
+    lineTests[line.no] = res?.code === 0
+      ? `✓ ${res.message}${res.sample?.length ? '：' + res.sample.join('、') : ''}`
+      : `✗ ${res.message}${res.hint ? '（' + res.hint + '）' : ''}`
   } catch (e) {
-    loginResult.value = { code: 1, message: '退出登录失败：' + (e?.message || e) }
+    lineTests[line.no] = '✗ 测试失败：' + (e?.message || e)
   } finally {
-    logouting.value = false
-  }
-}
-
-// 运行一次后轮询 /status：本轮同步要跨多个歌单与服务器，轮询让「同步进行中」
-// 状态与同步统计持续保鲜，跑完自动收起
-let runPollTimer = null
-let runPollSeen = false
-function stopRunPoll() {
-  if (runPollTimer) {
-    clearInterval(runPollTimer)
-    runPollTimer = null
+    testing[line.no] = false
   }
 }
 
 async function runOnce() {
   running.value = true
-  stopRunPoll()
-  runPollSeen = false
+  error.value = ''
   try {
     const res = await call('post', `${PLUGIN}/run`)
-    error.value = res?.code === 0 ? '' : (res?.message || '触发失败')
-    if (res?.code === 0) {
-      let rounds = 0
-      runPollTimer = setInterval(async () => {
-        rounds += 1
-        try {
-          await refreshStats()
-        } catch { /* 单次刷新失败继续轮询 */ }
-        if (running.value) runPollSeen = true
-        // 见过 running=true 后又转 false，或超过 10 分钟仍未结束，停止轮询
-        if ((runPollSeen && !running.value) || rounds >= 200) {
-          stopRunPoll()
-          running.value = false
-        }
-      }, 3000)
-    } else {
+    if (res?.code !== 0) {
+      error.value = res?.message || '触发失败'
       running.value = false
+      return
     }
+    let tries = 0
+    const poll = async () => {
+      try {
+        const st = await call('get', `${PLUGIN}/status`)
+        if (!st?.running || tries++ > 60) {
+          running.value = false
+          runTimer = null
+          return
+        }
+      } catch (e) {
+        running.value = false
+        runTimer = null
+        return
+      }
+      runTimer = setTimeout(poll, 3000)
+    }
+    runTimer = setTimeout(poll, 3500)
   } catch (e) {
     error.value = '触发同步失败：' + (e?.message || e)
     running.value = false
   }
 }
 
-async function refreshStats() {
+function stopQrPoll() {
+  if (qrTimer) { clearInterval(qrTimer); qrTimer = null }
+}
+
+async function getQrcode() {
+  qrLoading.value = true
+  stopQrPoll()
   try {
-    const res = await call('get', `${PLUGIN}/status`)
-    stats.value = res?.stats || {}
-    running.value = !!res?.running
-    username.value = res?.username || username.value
-  } catch { /* 静默：状态刷新失败不影响配置编辑 */ }
+    const res = await call('post', `${PLUGIN}/qrcode`)
+    if (res?.code !== 0) { qrMessage.value = res?.message || '获取二维码失败'; return }
+    qrimg.value = res.qrimg || ''
+    qrKey = res.key || ''
+    qrMessage.value = res.message || '请使用网易云音乐 App 扫码'
+    qrTimer = setInterval(async () => {
+      try {
+        const st = await call('get', `${PLUGIN}/qrcode/status?key=${encodeURIComponent(qrKey)}`)
+        qrMessage.value = st?.message || ''
+        if (st?.logged_in) {
+          username.value = st.username || ''
+          stopQrPoll()
+          qrimg.value = ''
+        }
+      } catch (e) { stopQrPoll() }
+    }, 2500)
+  } catch (e) {
+    qrMessage.value = '获取二维码失败：' + (e?.message || e)
+  } finally {
+    qrLoading.value = false
+  }
+}
+
+async function logout() {
+  try {
+    await call('post', `${PLUGIN}/logout`)
+    username.value = ''
+    qrimg.value = ''
+    stopQrPoll()
+  } catch (e) { error.value = '退出登录失败：' + (e?.message || e) }
 }
 
 onMounted(loadStatus)
-onUnmounted(() => { stopQrPoll(); stopRunPoll() })
+onUnmounted(() => {
+  stopQrPoll()
+  if (runTimer) clearTimeout(runTimer)
+})
 </script>
 
 <style scoped>
@@ -806,4 +691,18 @@ onUnmounted(() => { stopQrPoll(); stopRunPoll() })
 .ms-platform--ok .ms-platform__state {
   color: rgb(var(--v-theme-success));
 }
+
+.ms-check { display: grid; gap: 8px; margin-top: 12px; }
+.ms-check__row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 0.5px solid var(--color-border-tertiary); border-radius: 8px; font-size: 12px; }
+.ms-check__state { flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; background: #888780; }
+.ms-check--ok .ms-check__state { background: #3B6D11; }
+.ms-check--warn .ms-check__state { background: #BA7517; }
+.ms-check--error .ms-check__state { background: #A32D2D; }
+.ms-check__title { font-weight: 500; min-width: 92px; }
+.ms-check__hint { color: var(--color-text-secondary); font-size: 11.5px; }
+.ms-lines { display: grid; gap: 6px; margin-top: 10px; }
+.ms-line { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--color-background-secondary); }
+.ms-line--err { background: #FCEBEB; color: #791F1F; }
+.ms-line__no { flex: none; color: var(--color-text-tertiary); }
+.ms-line__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 </style>

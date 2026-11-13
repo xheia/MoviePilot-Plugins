@@ -1,7 +1,7 @@
 <template>
   <v-app>
     <v-app-bar color="surface" flat border>
-      <v-app-bar-title class="text-body-1 font-weight-bold">歌单订阅 · 组件预览（仅本地开发壳）</v-app-bar-title>
+      <v-app-bar-title class="text-body-1 font-weight-bold">歌单同步与订阅 · 组件预览（仅本地开发壳）</v-app-bar-title>
       <template #append>
         <v-btn-toggle v-model="previewWidth" density="comfortable" mandatory variant="outlined" class="mr-3">
           <v-btn :value="380" size="small">窄</v-btn>

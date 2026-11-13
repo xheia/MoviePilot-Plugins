@@ -43,78 +43,108 @@ const _hoisted_22 = {
 };
 const _hoisted_23 = {
   key: 0,
+  class: "ms-groups"
+};
+const _hoisted_24 = { class: "ms-group__head" };
+const _hoisted_25 = { class: "ms-group__title" };
+const _hoisted_26 = {
+  key: 0,
+  class: "ms-hint"
+};
+const _hoisted_27 = {
+  key: 1,
   class: "ms-table"
 };
-const _hoisted_24 = { class: "col-seq" };
-const _hoisted_25 = { class: "col-pick" };
-const _hoisted_26 = ["name", "checked", "onChange"];
-const _hoisted_27 = { class: "col-pick" };
-const _hoisted_28 = ["name", "checked", "onChange"];
-const _hoisted_29 = { class: "ms-title" };
-const _hoisted_30 = { class: "ms-sub" };
-const _hoisted_31 = { class: "ms-src" };
-const _hoisted_32 = { key: 0 };
-const _hoisted_33 = {
+const _hoisted_28 = { class: "col-seq" };
+const _hoisted_29 = { class: "col-pick" };
+const _hoisted_30 = ["name", "checked", "onChange"];
+const _hoisted_31 = { class: "col-pick" };
+const _hoisted_32 = ["name", "checked", "disabled", "title", "onChange"];
+const _hoisted_33 = { class: "ms-title" };
+const _hoisted_34 = { class: "ms-sub" };
+const _hoisted_35 = { class: "ms-src" };
+const _hoisted_36 = { key: 0 };
+const _hoisted_37 = {
   key: 1,
   class: "ms-fail"
 };
-const _hoisted_34 = {
+const _hoisted_38 = {
   key: 2,
   class: "ms-cool"
 };
-const _hoisted_35 = { class: "col-dur" };
-const _hoisted_36 = { class: "col-link" };
-const _hoisted_37 = ["href"];
-const _hoisted_38 = {
+const _hoisted_39 = { class: "ms-gran" };
+const _hoisted_40 = { class: "col-dur" };
+const _hoisted_41 = { class: "col-link" };
+const _hoisted_42 = ["href"];
+const _hoisted_43 = {
   key: 1,
   class: "ms-link-off"
 };
-const _hoisted_39 = {
-  key: 1,
+const _hoisted_44 = {
+  key: 2,
   class: "ms-table"
 };
-const _hoisted_40 = { class: "col-seq" };
-const _hoisted_41 = { class: "ms-title" };
-const _hoisted_42 = { class: "ms-sub" };
-const _hoisted_43 = { class: "ms-src" };
-const _hoisted_44 = { key: 0 };
-const _hoisted_45 = { key: 1 };
-const _hoisted_46 = { class: "col-dur" };
-const _hoisted_47 = { class: "col-pick" };
-const _hoisted_48 = { class: "col-time" };
-const _hoisted_49 = { class: "col-link" };
-const _hoisted_50 = ["href"];
-const _hoisted_51 = {
+const _hoisted_45 = { class: "col-seq" };
+const _hoisted_46 = { class: "ms-title" };
+const _hoisted_47 = { class: "ms-sub" };
+const _hoisted_48 = { class: "ms-src" };
+const _hoisted_49 = { key: 0 };
+const _hoisted_50 = { key: 1 };
+const _hoisted_51 = { class: "col-dur" };
+const _hoisted_52 = { class: "col-pick" };
+const _hoisted_53 = { class: "col-time" };
+const _hoisted_54 = { class: "col-link" };
+const _hoisted_55 = ["href"];
+const _hoisted_56 = {
   key: 1,
   class: "ms-link-off"
 };
-const _hoisted_52 = {
+const _hoisted_57 = {
   key: 3,
+  class: "ms-sync"
+};
+const _hoisted_58 = {
+  key: 0,
   class: "ms-empty"
 };
-const _hoisted_53 = {
-  key: 4,
+const _hoisted_59 = { class: "ms-metrics" };
+const _hoisted_60 = { key: 0 };
+const _hoisted_61 = { class: "ms-table" };
+const _hoisted_62 = { class: "col-dur" };
+const _hoisted_63 = { class: "col-dur" };
+const _hoisted_64 = { class: "col-dur" };
+const _hoisted_65 = { key: 0 };
+const _hoisted_66 = {
+  key: 1,
+  class: "ms-hint"
+};
+const _hoisted_67 = {
+  key: 5,
   class: "ms-empty"
 };
-const _hoisted_54 = {
+const _hoisted_68 = {
+  key: 6,
+  class: "ms-empty"
+};
+const _hoisted_69 = {
   key: 3,
   class: "ms-pager"
 };
-const _hoisted_55 = { class: "ms-pager__info" };
-const _hoisted_56 = {
+const _hoisted_70 = { class: "ms-pager__info" };
+const _hoisted_71 = {
   key: 4,
   class: "ms-foot"
 };
-const _hoisted_57 = { class: "ms-foot__count" };
-const _hoisted_58 = {
+const _hoisted_72 = { class: "ms-foot__count" };
+const _hoisted_73 = {
   key: 0,
   class: "ms-foot__count"
 };
-const _hoisted_59 = {
+const _hoisted_74 = {
   key: 5,
   class: "ms-foot"
 };
-const _hoisted_60 = { class: "ms-foot__count" };
+const _hoisted_75 = { class: "ms-foot__count" };
 
 const {computed,onMounted,onUnmounted,reactive,ref,watch} = await importShared('vue');
 
@@ -142,8 +172,9 @@ const error = ref('');
 const result = ref('');
 const resultLevel = ref('success');
 
-// pending = 待订阅清单，history = 订阅历史
+// pending = 待订阅清单，history = 订阅历史，sync = 上次同步
 const view = ref('pending');
+const grouped = ref(false);
 
 const items = ref([]);
 const historyItems = ref([]);
@@ -217,7 +248,31 @@ const historyRows = computed(() => {
   return list
 });
 
-const rows = computed(() => (view.value === 'history' ? historyRows.value : pendingRows.value));
+const rows = computed(() => {
+  if (view.value === 'sync') return []
+  return view.value === 'history' ? historyRows.value : pendingRows.value
+});
+
+// 按「来源 + 歌单」分组：可一次订阅某个歌单下的全部缺歌
+const playlistGroups = computed(() => {
+  const map = new Map();
+  pendingRows.value.forEach(row => {
+    const key = `${row.source || '未知来源'}|${row.playlist || '歌单'}`;
+    if (!map.has(key)) map.set(key, { key, source: row.source, playlist: row.playlist, items: [] });
+    map.get(key).items.push(row);
+  });
+  return [...map.values()]
+});
+
+function selectGroup(group) {
+  group.items.forEach(row => { picks[Number(row.seq)] = 'song'; });
+}
+
+function subscribeGroup(group) {
+  clearPick();
+  selectGroup(group);
+  return subscribePicked()
+}
 
 const pageCount = computed(() => Math.max(1, Math.ceil(rows.value.length / Number(pageSize.value))));
 const pagedRows = computed(() => {
@@ -380,10 +435,33 @@ function stopBatch() {
   batchAbort.value = true;
 }
 
+// 勾选「专辑」= 订阅整张专辑：把同专辑的其它缺歌一并作为 cover_seqs 交给后端，
+// 订阅成功后一起出清单，避免同一张专辑被重复订阅多次。
+function buildPayload() {
+  const byAlbum = {};
+  items.value.forEach(row => {
+    const key = `${row.album || ''}|${row.artist || ''}`;
+    if (!row.album) return
+    ;(byAlbum[key] ||= []).push(Number(row.seq));
+  });
+  const mainSeqs = new Set(Object.keys(picks).map(Number));
+  return Object.keys(picks)
+    .map(seq => {
+      const target = picks[seq];
+      const row = items.value.find(i => Number(i.seq) === Number(seq));
+      const item = { seq: Number(seq), target };
+      if (target === 'album' && row?.album) {
+        const key = `${row.album}|${row.artist || ''}`;
+        const covers = (byAlbum[key] || []).filter(s => s !== Number(seq) && !mainSeqs.has(s));
+        if (covers.length) item.cover_seqs = covers;
+      }
+      return item
+    })
+    .filter(i => i.target)
+}
+
 async function subscribePicked() {
-  const payload = Object.keys(picks)
-    .map(seq => ({ seq: Number(seq), target: picks[seq] }))
-    .filter(i => i.target);
+  const payload = buildPayload();
   if (!payload.length) return
   // 按「每批 N 条」切批：批间刷新清单与总览，进度即时可见，可中途停止
   const size = Math.max(1, Number(batchSize.value) || 20);
@@ -515,14 +593,14 @@ return (_ctx, _cache) => {
         ]),
         _createElementVNode("div", null, [
           _createElementVNode("div", _hoisted_5, [
-            _cache[16] || (_cache[16] = _createElementVNode("span", null, "MoviePilot", -1)),
+            _cache[18] || (_cache[18] = _createElementVNode("span", null, "MoviePilot", -1)),
             _createVNode(_component_v_icon, {
               icon: "mdi-chevron-right",
               size: "13"
             }),
-            _cache[17] || (_cache[17] = _createElementVNode("span", null, "插件", -1))
+            _cache[19] || (_cache[19] = _createElementVNode("span", null, "插件", -1))
           ]),
-          _cache[18] || (_cache[18] = _createElementVNode("h1", { class: "ms-head__title" }, "库内缺失曲目", -1))
+          _cache[20] || (_cache[20] = _createElementVNode("h1", { class: "ms-head__title" }, "库内缺失曲目", -1))
         ])
       ]),
       _createElementVNode("div", _hoisted_6, [
@@ -533,7 +611,7 @@ return (_ctx, _cache) => {
               "prepend-icon": "mdi-cog-outline",
               onClick: _cache[0] || (_cache[0] = $event => (emit('switch')))
             }, {
-              default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
+              default: _withCtx(() => [...(_cache[21] || (_cache[21] = [
                 _createTextVNode("同步配置", -1)
               ]))]),
               _: 1
@@ -566,7 +644,12 @@ return (_ctx, _cache) => {
         type: "button",
         class: _normalizeClass(['ms-tab', { 'ms-tab--active': view.value === 'history' }]),
         onClick: _cache[4] || (_cache[4] = $event => (switchView('history')))
-      }, "订阅历史", 2)
+      }, "订阅历史", 2),
+      _createElementVNode("button", {
+        type: "button",
+        class: _normalizeClass(['ms-tab', { 'ms-tab--active': view.value === 'sync' }]),
+        onClick: _cache[5] || (_cache[5] = $event => (switchView('sync')))
+      }, "上次同步", 2)
     ]),
     _createElementVNode("div", _hoisted_8, [
       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(statCards.value, (s) => {
@@ -583,24 +666,24 @@ return (_ctx, _cache) => {
       _createElementVNode("button", {
         type: "button",
         class: _normalizeClass(['ms-stat', { 'ms-stat--active': view.value === 'history' }]),
-        onClick: _cache[5] || (_cache[5] = $event => (switchView('history')))
+        onClick: _cache[6] || (_cache[6] = $event => (switchView('history')))
       }, [
         _createElementVNode("span", _hoisted_12, _toDisplayString(historySummary.total), 1),
-        _cache[20] || (_cache[20] = _createElementVNode("span", { class: "ms-stat__label" }, "订阅历史", -1))
+        _cache[22] || (_cache[22] = _createElementVNode("span", { class: "ms-stat__label" }, "订阅历史", -1))
       ], 2),
       _createElementVNode("div", _hoisted_13, [
         _createElementVNode("span", _hoisted_14, _toDisplayString(syncMissing.value), 1),
-        _cache[21] || (_cache[21] = _createElementVNode("span", { class: "ms-stat__label" }, "上次同步缺失", -1))
+        _cache[23] || (_cache[23] = _createElementVNode("span", { class: "ms-stat__label" }, "上次同步缺失", -1))
       ]),
       (running.value)
-        ? (_openBlock(), _createElementBlock("div", _hoisted_15, [...(_cache[22] || (_cache[22] = [
+        ? (_openBlock(), _createElementBlock("div", _hoisted_15, [...(_cache[24] || (_cache[24] = [
             _createElementVNode("span", { class: "ms-stat__num" }, "进行中", -1),
             _createElementVNode("span", { class: "ms-stat__label" }, "歌单同步", -1)
           ]))]))
         : (stats.value.metrics)
           ? (_openBlock(), _createElementBlock("div", _hoisted_16, [
               _createElementVNode("span", _hoisted_17, _toDisplayString(stats.value.metrics.library_requests ?? 0), 1),
-              _cache[23] || (_cache[23] = _createElementVNode("span", { class: "ms-stat__label" }, "媒体库请求", -1))
+              _cache[25] || (_cache[25] = _createElementVNode("span", { class: "ms-stat__label" }, "媒体库请求", -1))
             ]))
           : _createCommentVNode("", true)
     ]),
@@ -662,7 +745,7 @@ return (_ctx, _cache) => {
               variant: "tonal",
               onClick: selectCurrentPage
             }, {
-              default: _withCtx(() => [...(_cache[24] || (_cache[24] = [
+              default: _withCtx(() => [...(_cache[26] || (_cache[26] = [
                 _createTextVNode("选择当前页", -1)
               ]))]),
               _: 1
@@ -670,9 +753,19 @@ return (_ctx, _cache) => {
             _createVNode(_component_v_btn, {
               size: "small",
               variant: "tonal",
-              onClick: _cache[6] || (_cache[6] = $event => (selectAll()))
+              onClick: _cache[7] || (_cache[7] = $event => (grouped.value = !grouped.value))
             }, {
-              default: _withCtx(() => [...(_cache[25] || (_cache[25] = [
+              default: _withCtx(() => [
+                _createTextVNode(_toDisplayString(grouped.value ? '收起分组' : '按歌单分组'), 1)
+              ]),
+              _: 1
+            }),
+            _createVNode(_component_v_btn, {
+              size: "small",
+              variant: "tonal",
+              onClick: _cache[8] || (_cache[8] = $event => (selectAll()))
+            }, {
+              default: _withCtx(() => [...(_cache[27] || (_cache[27] = [
                 _createTextVNode("全选", -1)
               ]))]),
               _: 1
@@ -683,7 +776,7 @@ return (_ctx, _cache) => {
               onClick: invert
             }, {
               default: _withCtx(() => [
-                _cache[26] || (_cache[26] = _createTextVNode(" 反选 ", -1)),
+                _cache[28] || (_cache[28] = _createTextVNode(" 反选 ", -1)),
                 _createVNode(_component_v_tooltip, {
                   activator: "parent",
                   location: "bottom",
@@ -698,7 +791,7 @@ return (_ctx, _cache) => {
               disabled: !pickedCount.value,
               onClick: clearPick
             }, {
-              default: _withCtx(() => [...(_cache[27] || (_cache[27] = [
+              default: _withCtx(() => [...(_cache[29] || (_cache[29] = [
                 _createTextVNode("清空选择", -1)
               ]))]),
               _: 1
@@ -707,7 +800,7 @@ return (_ctx, _cache) => {
         : _createCommentVNode("", true),
       _createVNode(_component_v_text_field, {
         modelValue: keyword.value,
-        "onUpdate:modelValue": _cache[7] || (_cache[7] = $event => ((keyword).value = $event)),
+        "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((keyword).value = $event)),
         class: "ms-toolbar__search",
         density: "compact",
         variant: "outlined",
@@ -720,7 +813,7 @@ return (_ctx, _cache) => {
         ? (_openBlock(), _createBlock(_component_v_select, {
             key: 1,
             modelValue: sourceFilter.value,
-            "onUpdate:modelValue": _cache[8] || (_cache[8] = $event => ((sourceFilter).value = $event)),
+            "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((sourceFilter).value = $event)),
             items: sourceOptions.value,
             class: "ms-toolbar__source",
             density: "compact",
@@ -733,7 +826,7 @@ return (_ctx, _cache) => {
         : (_openBlock(), _createBlock(_component_v_select, {
             key: 2,
             modelValue: targetFilter.value,
-            "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((targetFilter).value = $event)),
+            "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((targetFilter).value = $event)),
             items: targetOptions,
             class: "ms-toolbar__source",
             density: "compact",
@@ -748,9 +841,48 @@ return (_ctx, _cache) => {
       (loading.value)
         ? (_openBlock(), _createElementBlock("div", _hoisted_22, "加载中…"))
         : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+            (view.value === 'pending' && grouped.value)
+              ? (_openBlock(), _createElementBlock("div", _hoisted_23, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(playlistGroups.value, (g) => {
+                    return (_openBlock(), _createElementBlock("div", {
+                      key: g.key,
+                      class: "ms-group"
+                    }, [
+                      _createElementVNode("div", _hoisted_24, [
+                        _createElementVNode("span", _hoisted_25, _toDisplayString(g.source || '未知来源') + " · " + _toDisplayString(g.playlist || '歌单') + " （" + _toDisplayString(g.items.length) + " 首缺歌）", 1),
+                        _createVNode(_component_v_btn, {
+                          size: "x-small",
+                          variant: "text",
+                          onClick: $event => (selectGroup(g))
+                        }, {
+                          default: _withCtx(() => [...(_cache[30] || (_cache[30] = [
+                            _createTextVNode("勾选本组", -1)
+                          ]))]),
+                          _: 1
+                        }, 8, ["onClick"]),
+                        _createVNode(_component_v_btn, {
+                          size: "x-small",
+                          variant: "tonal",
+                          color: "primary",
+                          disabled: subscribing.value,
+                          onClick: $event => (subscribeGroup(g))
+                        }, {
+                          default: _withCtx(() => [...(_cache[31] || (_cache[31] = [
+                            _createTextVNode("订阅本组", -1)
+                          ]))]),
+                          _: 1
+                        }, 8, ["disabled", "onClick"])
+                      ])
+                    ]))
+                  }), 128)),
+                  (!playlistGroups.value.length)
+                    ? (_openBlock(), _createElementBlock("p", _hoisted_26, "当前筛选下没有可分组的缺歌。"))
+                    : _createCommentVNode("", true)
+                ]))
+              : _createCommentVNode("", true),
             (view.value === 'pending' && pagedRows.value.length)
-              ? (_openBlock(), _createElementBlock("table", _hoisted_23, [
-                  _cache[28] || (_cache[28] = _createElementVNode("thead", null, [
+              ? (_openBlock(), _createElementBlock("table", _hoisted_27, [
+                  _cache[32] || (_cache[32] = _createElementVNode("thead", null, [
                     _createElementVNode("tr", null, [
                       _createElementVNode("th", { class: "col-seq" }, "序号"),
                       _createElementVNode("th", { class: "col-pick" }, "选择歌曲"),
@@ -768,42 +900,45 @@ return (_ctx, _cache) => {
                         key: row.seq,
                         class: _normalizeClass({ 'ms-row--fail': row.subscribe_message })
                       }, [
-                        _createElementVNode("td", _hoisted_24, _toDisplayString(row.seq), 1),
-                        _createElementVNode("td", _hoisted_25, [
+                        _createElementVNode("td", _hoisted_28, _toDisplayString(row.seq), 1),
+                        _createElementVNode("td", _hoisted_29, [
                           _createElementVNode("input", {
                             type: "radio",
                             name: `pick-${row.seq}`,
                             checked: picks[row.seq] === 'song',
                             onChange: $event => (pick(row, 'song'))
-                          }, null, 40, _hoisted_26)
+                          }, null, 40, _hoisted_30)
                         ]),
-                        _createElementVNode("td", _hoisted_27, [
+                        _createElementVNode("td", _hoisted_31, [
                           _createElementVNode("input", {
                             type: "radio",
                             name: `pick-${row.seq}`,
                             checked: picks[row.seq] === 'album',
+                            disabled: !row.album_subscribable,
+                            title: row.subscribe_note,
                             onChange: $event => (pick(row, 'album'))
-                          }, null, 40, _hoisted_28)
+                          }, null, 40, _hoisted_32)
                         ]),
                         _createElementVNode("td", null, [
-                          _createElementVNode("div", _hoisted_29, _toDisplayString(row.title), 1),
-                          _createElementVNode("div", _hoisted_30, [
-                            _createElementVNode("span", _hoisted_31, _toDisplayString(row.source), 1),
+                          _createElementVNode("div", _hoisted_33, _toDisplayString(row.title), 1),
+                          _createElementVNode("div", _hoisted_34, [
+                            _createElementVNode("span", _hoisted_35, _toDisplayString(row.source), 1),
                             (row.hits > 1)
-                              ? (_openBlock(), _createElementBlock("span", _hoisted_32, " · 命中 " + _toDisplayString(row.hits) + " 次", 1))
+                              ? (_openBlock(), _createElementBlock("span", _hoisted_36, " · 命中 " + _toDisplayString(row.hits) + " 次", 1))
                               : _createCommentVNode("", true),
                             (row.subscribe_message)
-                              ? (_openBlock(), _createElementBlock("span", _hoisted_33, " · 上次订阅失败：" + _toDisplayString(row.subscribe_message), 1))
+                              ? (_openBlock(), _createElementBlock("span", _hoisted_37, " · 上次订阅失败：" + _toDisplayString(row.subscribe_message), 1))
                               : _createCommentVNode("", true),
                             (row.retry_in > 0)
-                              ? (_openBlock(), _createElementBlock("span", _hoisted_34, " · " + _toDisplayString(retryText(row.retry_in)) + "后自动重试", 1))
-                              : _createCommentVNode("", true)
+                              ? (_openBlock(), _createElementBlock("span", _hoisted_38, " · " + _toDisplayString(retryText(row.retry_in)) + "后自动重试", 1))
+                              : _createCommentVNode("", true),
+                            _createElementVNode("span", _hoisted_39, " · " + _toDisplayString(row.subscribe_note || '按单曲订阅'), 1)
                           ])
                         ]),
-                        _createElementVNode("td", _hoisted_35, _toDisplayString(row.duration_text || '-'), 1),
+                        _createElementVNode("td", _hoisted_40, _toDisplayString(row.duration_text || '-'), 1),
                         _createElementVNode("td", null, _toDisplayString(row.artist || '-'), 1),
                         _createElementVNode("td", null, _toDisplayString(row.album || '-'), 1),
-                        _createElementVNode("td", _hoisted_36, [
+                        _createElementVNode("td", _hoisted_41, [
                           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(linkEntries(row.links), (l) => {
                             return (_openBlock(), _createElementBlock("span", {
                               key: `${row.seq}-${l.key}`
@@ -814,8 +949,8 @@ return (_ctx, _cache) => {
                                     href: l.url,
                                     target: "_blank",
                                     rel: "noopener"
-                                  }, _toDisplayString(l.label), 9, _hoisted_37))
-                                : (_openBlock(), _createElementBlock("span", _hoisted_38, _toDisplayString(l.label), 1))
+                                  }, _toDisplayString(l.label), 9, _hoisted_42))
+                                : (_openBlock(), _createElementBlock("span", _hoisted_43, _toDisplayString(l.label), 1))
                             ]))
                           }), 128))
                         ])
@@ -824,8 +959,8 @@ return (_ctx, _cache) => {
                   ])
                 ]))
               : (view.value === 'history' && pagedRows.value.length)
-                ? (_openBlock(), _createElementBlock("table", _hoisted_39, [
-                    _cache[29] || (_cache[29] = _createElementVNode("thead", null, [
+                ? (_openBlock(), _createElementBlock("table", _hoisted_44, [
+                    _cache[33] || (_cache[33] = _createElementVNode("thead", null, [
                       _createElementVNode("tr", null, [
                         _createElementVNode("th", { class: "col-seq" }, "序号"),
                         _createElementVNode("th", null, "歌曲名称"),
@@ -843,25 +978,25 @@ return (_ctx, _cache) => {
                         return (_openBlock(), _createElementBlock("tr", {
                           key: `h-${row.seq}`
                         }, [
-                          _createElementVNode("td", _hoisted_40, _toDisplayString(row.seq), 1),
+                          _createElementVNode("td", _hoisted_45, _toDisplayString(row.seq), 1),
                           _createElementVNode("td", null, [
-                            _createElementVNode("div", _hoisted_41, _toDisplayString(row.title), 1),
-                            _createElementVNode("div", _hoisted_42, [
-                              _createElementVNode("span", _hoisted_43, _toDisplayString(row.playlist || row.origin || '歌单'), 1),
+                            _createElementVNode("div", _hoisted_46, _toDisplayString(row.title), 1),
+                            _createElementVNode("div", _hoisted_47, [
+                              _createElementVNode("span", _hoisted_48, _toDisplayString(row.playlist || row.origin || '歌单'), 1),
                               (row.subscribe_id)
-                                ? (_openBlock(), _createElementBlock("span", _hoisted_44, " · 订阅 #" + _toDisplayString(row.subscribe_id), 1))
+                                ? (_openBlock(), _createElementBlock("span", _hoisted_49, " · 订阅 #" + _toDisplayString(row.subscribe_id), 1))
                                 : (row.message)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_45, " · " + _toDisplayString(row.message), 1))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_50, " · " + _toDisplayString(row.message), 1))
                                   : _createCommentVNode("", true)
                             ])
                           ]),
                           _createElementVNode("td", null, _toDisplayString(row.artist || '-'), 1),
                           _createElementVNode("td", null, _toDisplayString(row.album || '-'), 1),
-                          _createElementVNode("td", _hoisted_46, _toDisplayString(row.duration_text || '-'), 1),
-                          _createElementVNode("td", _hoisted_47, _toDisplayString(row.target === 'album' ? '专辑' : '歌曲'), 1),
+                          _createElementVNode("td", _hoisted_51, _toDisplayString(row.duration_text || '-'), 1),
+                          _createElementVNode("td", _hoisted_52, _toDisplayString(row.target === 'album' ? '专辑' : '歌曲'), 1),
                           _createElementVNode("td", null, _toDisplayString(row.user || '-'), 1),
-                          _createElementVNode("td", _hoisted_48, _toDisplayString(row.time || '-'), 1),
-                          _createElementVNode("td", _hoisted_49, [
+                          _createElementVNode("td", _hoisted_53, _toDisplayString(row.time || '-'), 1),
+                          _createElementVNode("td", _hoisted_54, [
                             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(linkEntries(row.links), (l) => {
                               return (_openBlock(), _createElementBlock("span", {
                                 key: `h-${row.seq}-${l.key}`
@@ -872,8 +1007,8 @@ return (_ctx, _cache) => {
                                       href: l.url,
                                       target: "_blank",
                                       rel: "noopener"
-                                    }, _toDisplayString(l.label), 9, _hoisted_50))
-                                  : (_openBlock(), _createElementBlock("span", _hoisted_51, _toDisplayString(l.label), 1))
+                                    }, _toDisplayString(l.label), 9, _hoisted_55))
+                                  : (_openBlock(), _createElementBlock("span", _hoisted_56, _toDisplayString(l.label), 1))
                               ]))
                             }), 128))
                           ])
@@ -881,28 +1016,78 @@ return (_ctx, _cache) => {
                       }), 128))
                     ])
                   ]))
-                : (keyword.value || sourceFilter.value)
-                  ? (_openBlock(), _createBlock(_component_v_alert, {
-                      key: 2,
-                      density: "compact",
-                      type: "info",
-                      variant: "tonal"
-                    }, {
-                      default: _withCtx(() => [...(_cache[30] || (_cache[30] = [
-                        _createTextVNode(" 没有匹配的记录，换个关键词试试。 ", -1)
-                      ]))]),
-                      _: 1
-                    }))
-                  : (view.value === 'history')
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_52, " 还没有订阅历史 —— 在「待订阅清单」里勾选曲目点「订阅」，成功的条目会留档在这里。 "))
-                    : (_openBlock(), _createElementBlock("div", _hoisted_53, " 清单是空的 —— 先跑一次歌单同步，媒体库里搜不到的曲目会出现在这里。 "))
+                : (view.value === 'sync')
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_57, [
+                      (!stats.value.start_time)
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_58, " 还没有同步记录 —— 到配置页填好歌单后点「立即同步一次」。 "))
+                        : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+                            _createElementVNode("p", _hoisted_59, [
+                              _createTextVNode(" 上次开始 " + _toDisplayString(stats.value.start_time) + " · 耗时 " + _toDisplayString(stats.value.duration || 0) + " 秒 · 库内缺失 " + _toDisplayString(stats.value.missing || 0) + " 首 ", 1),
+                              (stats.value.error)
+                                ? (_openBlock(), _createElementBlock("span", _hoisted_60, " · 异常：" + _toDisplayString(stats.value.error), 1))
+                                : _createCommentVNode("", true)
+                            ]),
+                            _createElementVNode("table", _hoisted_61, [
+                              _cache[34] || (_cache[34] = _createElementVNode("thead", null, [
+                                _createElementVNode("tr", null, [
+                                  _createElementVNode("th", null, "数据源"),
+                                  _createElementVNode("th", null, "播放列表"),
+                                  _createElementVNode("th", { class: "col-dur" }, "曲目"),
+                                  _createElementVNode("th", { class: "col-dur" }, "新增"),
+                                  _createElementVNode("th", { class: "col-dur" }, "缺失"),
+                                  _createElementVNode("th", null, "结果 / 修复建议")
+                                ])
+                              ], -1)),
+                              _createElementVNode("tbody", null, [
+                                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(stats.value.playlists || [], (row, i) => {
+                                  return (_openBlock(), _createElementBlock("tr", {
+                                    key: i,
+                                    class: _normalizeClass({ 'ms-row--fail': row.status === 'error' })
+                                  }, [
+                                    _createElementVNode("td", null, _toDisplayString(row.source || '-'), 1),
+                                    _createElementVNode("td", null, _toDisplayString(row.name || '-'), 1),
+                                    _createElementVNode("td", _hoisted_62, _toDisplayString(row.total || 0), 1),
+                                    _createElementVNode("td", _hoisted_63, _toDisplayString(row.added || 0), 1),
+                                    _createElementVNode("td", _hoisted_64, _toDisplayString(row.missing || 0), 1),
+                                    _createElementVNode("td", null, [
+                                      _createElementVNode("span", {
+                                        class: _normalizeClass(['ms-chip', row.status === 'ok' ? 'ms-chip--ok' : 'ms-chip--err'])
+                                      }, _toDisplayString(row.status === 'ok' ? '成功' : (row.status === 'stale' ? '沿用快照' : '失败')), 3),
+                                      (row.message)
+                                        ? (_openBlock(), _createElementBlock("span", _hoisted_65, _toDisplayString(row.message), 1))
+                                        : _createCommentVNode("", true),
+                                      (row.hint)
+                                        ? (_openBlock(), _createElementBlock("div", _hoisted_66, _toDisplayString(row.hint), 1))
+                                        : _createCommentVNode("", true)
+                                    ])
+                                  ], 2))
+                                }), 128))
+                              ])
+                            ])
+                          ], 64))
+                    ]))
+                  : (keyword.value || sourceFilter.value)
+                    ? (_openBlock(), _createBlock(_component_v_alert, {
+                        key: 4,
+                        density: "compact",
+                        type: "info",
+                        variant: "tonal"
+                      }, {
+                        default: _withCtx(() => [...(_cache[35] || (_cache[35] = [
+                          _createTextVNode(" 没有匹配的记录，换个关键词试试。 ", -1)
+                        ]))]),
+                        _: 1
+                      }))
+                    : (view.value === 'history')
+                      ? (_openBlock(), _createElementBlock("div", _hoisted_67, " 还没有订阅历史 —— 在「待订阅清单」里勾选曲目点「订阅」，成功的条目会留档在这里。 "))
+                      : (_openBlock(), _createElementBlock("div", _hoisted_68, " 清单是空的 —— 先跑一次歌单同步，媒体库里搜不到的曲目会出现在这里。 "))
           ], 64))
     ]),
     (rows.value.length)
-      ? (_openBlock(), _createElementBlock("div", _hoisted_54, [
+      ? (_openBlock(), _createElementBlock("div", _hoisted_69, [
           _createVNode(_component_v_select, {
             modelValue: pageSize.value,
-            "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((pageSize).value = $event)),
+            "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((pageSize).value = $event)),
             items: [20, 50, 100],
             density: "compact",
             variant: "outlined",
@@ -910,14 +1095,14 @@ return (_ctx, _cache) => {
             label: "每页",
             class: "ms-pager__size"
           }, null, 8, ["modelValue"]),
-          _createElementVNode("span", _hoisted_55, "第 " + _toDisplayString(page.value) + " / " + _toDisplayString(Math.max(1, pageCount.value)) + " 页 · 共 " + _toDisplayString(rows.value.length) + " 条", 1),
+          _createElementVNode("span", _hoisted_70, "第 " + _toDisplayString(page.value) + " / " + _toDisplayString(Math.max(1, pageCount.value)) + " 页 · 共 " + _toDisplayString(rows.value.length) + " 条", 1),
           _createVNode(_component_v_btn, {
             size: "small",
             variant: "text",
             disabled: page.value <= 1,
-            onClick: _cache[11] || (_cache[11] = $event => (page.value = page.value - 1))
+            onClick: _cache[13] || (_cache[13] = $event => (page.value = page.value - 1))
           }, {
-            default: _withCtx(() => [...(_cache[31] || (_cache[31] = [
+            default: _withCtx(() => [...(_cache[36] || (_cache[36] = [
               _createTextVNode("上一页", -1)
             ]))]),
             _: 1
@@ -926,9 +1111,9 @@ return (_ctx, _cache) => {
             size: "small",
             variant: "text",
             disabled: page.value >= pageCount.value,
-            onClick: _cache[12] || (_cache[12] = $event => (page.value = page.value + 1))
+            onClick: _cache[14] || (_cache[14] = $event => (page.value = page.value + 1))
           }, {
-            default: _withCtx(() => [...(_cache[32] || (_cache[32] = [
+            default: _withCtx(() => [...(_cache[37] || (_cache[37] = [
               _createTextVNode("下一页", -1)
             ]))]),
             _: 1
@@ -936,11 +1121,11 @@ return (_ctx, _cache) => {
         ]))
       : _createCommentVNode("", true),
     (view.value === 'pending')
-      ? (_openBlock(), _createElementBlock("footer", _hoisted_56, [
-          _createElementVNode("span", _hoisted_57, "已勾选 " + _toDisplayString(pickedCount.value) + " 条（歌曲 " + _toDisplayString(countByTarget.value.song) + " / 专辑 " + _toDisplayString(countByTarget.value.album) + "）", 1),
+      ? (_openBlock(), _createElementBlock("footer", _hoisted_71, [
+          _createElementVNode("span", _hoisted_72, "已勾选 " + _toDisplayString(pickedCount.value) + " 条（歌曲 " + _toDisplayString(countByTarget.value.song) + " / 专辑 " + _toDisplayString(countByTarget.value.album) + "）", 1),
           _createVNode(_component_v_select, {
             modelValue: batchSize.value,
-            "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((batchSize).value = $event)),
+            "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((batchSize).value = $event)),
             items: batchSizes,
             class: "ms-foot__batch",
             density: "compact",
@@ -949,7 +1134,7 @@ return (_ctx, _cache) => {
             label: "每批"
           }, null, 8, ["modelValue"]),
           (batchProgress.value)
-            ? (_openBlock(), _createElementBlock("span", _hoisted_58, " 第 " + _toDisplayString(batchProgress.value.done) + " / " + _toDisplayString(batchProgress.value.total) + " 批（本批 " + _toDisplayString(batchProgress.value.size) + " 条） ", 1))
+            ? (_openBlock(), _createElementBlock("span", _hoisted_73, " 第 " + _toDisplayString(batchProgress.value.done) + " / " + _toDisplayString(batchProgress.value.total) + " 批（本批 " + _toDisplayString(batchProgress.value.size) + " 条） ", 1))
             : _createCommentVNode("", true),
           _createVNode(_component_v_spacer),
           _createVNode(_component_v_menu, { location: "top" }, {
@@ -958,7 +1143,7 @@ return (_ctx, _cache) => {
                 variant: "text",
                 "prepend-icon": "mdi-broom"
               }, menuProps), {
-                default: _withCtx(() => [...(_cache[33] || (_cache[33] = [
+                default: _withCtx(() => [...(_cache[38] || (_cache[38] = [
                   _createTextVNode("清理", -1)
                 ]))]),
                 _: 1
@@ -969,11 +1154,11 @@ return (_ctx, _cache) => {
                 default: _withCtx(() => [
                   _createVNode(_component_v_list_item, {
                     title: "清理订阅失败记录",
-                    onClick: _cache[14] || (_cache[14] = $event => (clearPending('failed')))
+                    onClick: _cache[16] || (_cache[16] = $event => (clearPending('failed')))
                   }),
                   _createVNode(_component_v_list_item, {
                     title: "清空整个清单",
-                    onClick: _cache[15] || (_cache[15] = $event => (clearPending('all')))
+                    onClick: _cache[17] || (_cache[17] = $event => (clearPending('all')))
                   })
                 ]),
                 _: 1
@@ -989,7 +1174,7 @@ return (_ctx, _cache) => {
             loading: removing.value,
             onClick: removePicked
           }, {
-            default: _withCtx(() => [...(_cache[34] || (_cache[34] = [
+            default: _withCtx(() => [...(_cache[39] || (_cache[39] = [
               _createTextVNode("移除", -1)
             ]))]),
             _: 1
@@ -1002,7 +1187,7 @@ return (_ctx, _cache) => {
                 "prepend-icon": "mdi-stop-circle-outline",
                 onClick: stopBatch
               }, {
-                default: _withCtx(() => [...(_cache[35] || (_cache[35] = [
+                default: _withCtx(() => [...(_cache[40] || (_cache[40] = [
                   _createTextVNode("停止", -1)
                 ]))]),
                 _: 1
@@ -1016,34 +1201,36 @@ return (_ctx, _cache) => {
             loading: subscribing.value,
             onClick: subscribePicked
           }, {
-            default: _withCtx(() => [...(_cache[36] || (_cache[36] = [
+            default: _withCtx(() => [...(_cache[41] || (_cache[41] = [
               _createTextVNode("订阅", -1)
             ]))]),
             _: 1
           }, 8, ["disabled", "loading"])
         ]))
-      : (_openBlock(), _createElementBlock("footer", _hoisted_59, [
-          _createElementVNode("span", _hoisted_60, "共 " + _toDisplayString(historySummary.total) + " 条订阅历史（歌曲 " + _toDisplayString(historySummary.song) + " / 专辑 " + _toDisplayString(historySummary.album) + "），清理历史不会影响宿主的订阅列表", 1),
-          _createVNode(_component_v_spacer),
-          _createVNode(_component_v_btn, {
-            variant: "tonal",
-            color: "warning",
-            "prepend-icon": "mdi-broom",
-            disabled: !historySummary.total,
-            loading: clearingHistory.value,
-            onClick: clearHistory
-          }, {
-            default: _withCtx(() => [...(_cache[37] || (_cache[37] = [
-              _createTextVNode("清空历史", -1)
-            ]))]),
-            _: 1
-          }, 8, ["disabled", "loading"])
-        ]))
+      : (view.value === 'history')
+        ? (_openBlock(), _createElementBlock("footer", _hoisted_74, [
+            _createElementVNode("span", _hoisted_75, "共 " + _toDisplayString(historySummary.total) + " 条订阅历史（歌曲 " + _toDisplayString(historySummary.song) + " / 专辑 " + _toDisplayString(historySummary.album) + "），清理历史不会影响宿主的订阅列表", 1),
+            _createVNode(_component_v_spacer),
+            _createVNode(_component_v_btn, {
+              variant: "tonal",
+              color: "warning",
+              "prepend-icon": "mdi-broom",
+              disabled: !historySummary.total,
+              loading: clearingHistory.value,
+              onClick: clearHistory
+            }, {
+              default: _withCtx(() => [...(_cache[42] || (_cache[42] = [
+                _createTextVNode("清空历史", -1)
+              ]))]),
+              _: 1
+            }, 8, ["disabled", "loading"])
+          ]))
+        : _createCommentVNode("", true)
   ]))
 }
 }
 
 };
-const PageComponent = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-881f2d3b"]]);
+const PageComponent = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-0cf15310"]]);
 
 export { PageComponent as default };
