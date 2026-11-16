@@ -4,7 +4,7 @@
     "description": "把网易云 / QQ音乐 / Spotify 的公开歌单同步成 Plex / Emby 播放列表，并把媒体库里缺失的曲目汇总成清单，按单曲、整张专辑或整个歌单推送宿主音乐订阅。统一歌单列表自动识别平台，配置页提供一键自检与逐行测试读取。",
     "labels": "音乐,歌单,qq,网易,spotify,订阅",
     "version": "2.6.0",
-    "icon": "music.png",
+    "icon": "https://raw.githubusercontent.com/xheia/MoviePilot-Plugins/main/icons/music.png",
     "color": "#7eabf3",
     "author": "xheia",
     "level": 1,
