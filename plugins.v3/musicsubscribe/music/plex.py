@@ -91,19 +91,44 @@ class PlexMusic(Plex):
             logger.error(f"Plex读取播放列表[{playlist_title}]失败：{error}")
             return []
 
+    def _delete_playlist(self, playlist_title: str) -> bool:
+        """删除同名播放列表（全量替换用）。
+
+        plexapi 的 ``Playlist.delete()`` 在部分版本是私有实现，拿不到时记日志
+        并返回 False；上层会保留原列表、降级为只增不减，不会丢数据。
+        """
+        server = self.server
+        if not server:
+            return False
+        try:
+            playlist = server.playlist(playlist_title)
+            delete = getattr(playlist, "delete", None)
+            if not callable(delete):
+                raise RuntimeError("当前 plexapi 版本不提供 Playlist.delete()")
+            delete()
+            self.music_playlists = [t for t in self.music_playlists if t != playlist_title]
+            logger.info(f"Plex全量替换：已删除旧播放列表[{playlist_title}]")
+            return True
+        except Exception as error:  # noqa: BLE001 - 删除失败降级为追加
+            logger.error(f"Plex全量替换：删除旧播放列表[{playlist_title}]失败，"
+                         f"本轮降级为只增不减：{error}")
+            return False
+
     def push(self, playlist_title: str, tracks: List[Track], exact_match: bool = True,
-             index: Any = None) -> Tuple[int, List[Track]]:
+             index: Any = None, replace: bool = False) -> Tuple[int, List[Track]]:
         """把曲目推送进播放列表，返回 ``(新增条数, 库内缺失的曲目)``。
 
         :param index: 可选的曲库索引（:class:`~music.index.LibraryIndex`）；
             带上后逐曲匹配在本地完成，不再向媒体库发检索请求。
+        :param replace: 全量替换：匹配成功后先删掉同名播放列表再重建，
+            用于「QQ推荐」这类每轮内容都在变的歌单；删除失败会降级为只增不减。
         """
         if not tracks:
             return 0, []
         server = self.server
         if not server:
             raise RuntimeError("Plex未连接")
-        existing = set(self.playlist_titles(playlist_title))
+        existing = set() if replace else set(self.playlist_titles(playlist_title))
         found: List[Any] = []
         missing: List[Track] = []
         for track in tracks:
@@ -124,6 +149,9 @@ class PlexMusic(Plex):
         }.values())
         if found:
             titles = [getattr(item, "title", "") for item in found]
+            # 全量替换：确认本轮确实匹配到了曲目才删旧列表，避免接口抽风把列表清空
+            if replace and playlist_title in self.music_playlists:
+                self._delete_playlist(playlist_title)
             if playlist_title not in self.music_playlists:
                 try:
                     server.createPlaylist(title=playlist_title, items=found, libtype="track")

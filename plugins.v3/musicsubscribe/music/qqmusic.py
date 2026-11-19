@@ -1,6 +1,11 @@
 """QQ 音乐歌单数据源。
 
-走公开的 ``u.y.qq.com/cgi-bin/musicu.fcg`` 歌单详情接口，按歌单 ID 取曲目。
+走公开的 ``u.y.qq.com/cgi-bin/musicu.fcg``，两个 CGI 方法共用一条请求通道：
+
+* ``music.srfDissInfo.aiDissInfo / uniform_get_Dissinfo``：按歌单 ID（disstid）取曲目；
+* ``music.playlist.PlaylistSquare / GetRecommendFeed``：匿名取「推荐歌单」列表，
+  v2.7.0 起用于自动同步；必须用返回里的 ``basic.tid`` 当 disstid。
+
 接口不需要登录凭证，但会校验 ``Referer`` 与移动端 UA，并且**限制调用频率**
 （按 1 次 / 5 秒限速，见 :data:`MIN_INTERVAL`）。
 
@@ -18,7 +23,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.sdk.logging import logger
 from app.sdk.network import RequestUtils
@@ -28,6 +33,12 @@ from .track import Track, change_str, strip_brackets, to_seconds
 
 #: 歌单接口地址
 API_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
+#: 歌单详情（匿名可取，按 disstid = 推荐歌单里的 basic.tid 取曲目）
+PLAYLIST_MODULE = "music.srfDissInfo.aiDissInfo"
+PLAYLIST_METHOD = "uniform_get_Dissinfo"
+#: 「推荐歌单」列表（PlaylistSquare，同样匿名可用，无需登录 / 无需额外部署服务）
+RECOMMEND_MODULE = "music.playlist.PlaylistSquare"
+RECOMMEND_METHOD = "GetRecommendFeed"
 
 #: 接口限速：1 次 / 5 秒
 MIN_INTERVAL = 5.0
@@ -82,21 +93,16 @@ class QQMusicClient:
         }
         return {key: latin1_safe(value, key) for key, value in headers.items()}
 
-    def playlist_tracks(self, playlist_id: str) -> List[Track]:
-        """按歌单 ID 取曲目；接口异常时抛 :class:`QQMusicError`。"""
-        guid = str(uuid.uuid1())
+    def _post_cgi(self, node_key: str, module: str, method: str,
+                  param: Dict[str, Any]) -> Dict[str, Any]:
+        """调用 ``musicu.fcg`` 里的一个 CGI 方法，返回该方法的 ``data`` 节点。
+
+        歌单详情与推荐歌单走同一个端点，只是 module / method / param 不同；
+        共用限速、请求头、UTF-8 字节 body 与错误转译，避免两处各踩一遍坑。
+        """
+        guid = str(param.get("guid") or uuid.uuid1())
         payload = {
-            "getMusicPlaylist": {
-                "module": "music.srfDissInfo.aiDissInfo",
-                "method": "uniform_get_Dissinfo",
-                "param": {
-                    "disstid": int(playlist_id),
-                    "userinfo": 1,
-                    "tag": 1,
-                    "is_pc": 1,
-                    "guid": guid,
-                },
-            },
+            node_key: {"module": module, "method": method, "param": param},
             "comm": {
                 "g_tk": 0, "uin": "", "format": "json", "ct": 6, "cv": 80600,
                 "platform": "wk_v17", "uid": "", "guid": guid,
@@ -121,10 +127,43 @@ class QQMusicClient:
         except Exception as error:  # noqa: BLE001 - 上游可能返回非 JSON
             raise QQMusicError(f"请求失败：返回内容不是 JSON（{error}）") from error
 
-        node = result.get("getMusicPlaylist") or {}
+        node = result.get(node_key) or {}
         if node.get("code") != 0:
-            raise QQMusicError(f"接口返回异常 code={node.get('code')}")
-        songs = (node.get("data") or {}).get("songlist") or []
+            raise QQMusicError(f"接口返回异常 code={node.get('code')}（{method}）")
+        return node.get("data") or {}
+
+    def recommend_playlists(self, limit: int = 3) -> List[Tuple[str, str]]:
+        """取 QQ 音乐「推荐歌单」，返回 ``[(歌单 tid, 歌单名), ...]``。
+
+        接口匿名可调，无需 QQ 登录、也无需部署 QQMusicApi 之类的中转服务。
+        **必须用 ``basic.tid`` 当歌单 ID**：``basic.dirid`` 是目录 ID，拿它去
+        ``uniform_get_Dissinfo`` 会返回空曲目列表（2026-11-19 实测）。
+        """
+        size = max(1, int(limit or 1))
+        data = self._post_cgi(
+            "getRecommendFeed", RECOMMEND_MODULE, RECOMMEND_METHOD,
+            {"From": 0, "Size": size})
+        found: List[Tuple[str, str]] = []
+        for item in data.get("List") or []:
+            if not isinstance(item, dict):
+                continue
+            basic = (item.get("Playlist") or {}).get("basic") or {}
+            if not isinstance(basic, dict):
+                continue
+            tid = basic.get("tid")
+            title = change_str(basic.get("title"))
+            if tid and title:
+                found.append((str(tid), title))
+        return found[:size]
+
+    def playlist_tracks(self, playlist_id: str) -> List[Track]:
+        """按歌单 ID 取曲目；接口异常时抛 :class:`QQMusicError`。"""
+        guid = str(uuid.uuid1())
+        data = self._post_cgi(
+            "getMusicPlaylist", PLAYLIST_MODULE, PLAYLIST_METHOD,
+            {"disstid": int(playlist_id), "userinfo": 1, "tag": 1,
+             "is_pc": 1, "guid": guid})
+        songs = data.get("songlist") or []
         if not songs:
             logger.warning(f"QQ音乐歌单 {playlist_id} 返回空曲目列表")
         return [self._to_track(item) for item in songs if isinstance(item, dict)]

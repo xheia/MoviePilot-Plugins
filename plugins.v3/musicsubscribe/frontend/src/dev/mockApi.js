@@ -13,6 +13,9 @@ const MOCK_CONFIG = {
   wy_daily_song: false,
   spotify_client_id: '',
   spotify_client_secret: '',
+  qq_recommend_enabled: true,
+  qq_recommend_count: 3,
+  qq_recommend_track_limit: 100,
 }
 
 const MOCK_METRICS = {
@@ -64,7 +67,7 @@ export function createMockApi() {
       await delay(120)
       if (path.startsWith('/status')) {
         return {
-          code: 0, version: '2.6.0', plugin_name: '歌单同步与订阅', running: false, enabled: true,
+          code: 0, version: '2.7.0', plugin_name: '歌单同步与订阅', running: false, enabled: true,
           username: '开发预览', logged_in: true, ncm_api_url: MOCK_CONFIG.ncm_api_url,
           media_servers: [{ title: 'Plex', value: 'Plex' }, { title: 'Emby', value: 'Emby' }],
           selected_servers: MOCK_CONFIG.media_server, config: { ...MOCK_CONFIG },
@@ -79,6 +82,7 @@ export function createMockApi() {
             { key: 'ncm', title: 'ncm-api 服务', state: 'warn', message: '连通（版本 3.9.2），但仍是示例地址', hint: '请改成自己机器的 IP 或 compose 服务名' },
             { key: 'server', title: '媒体服务器', state: 'ok', message: '已选择 1 台：Plex' },
             { key: 'playlists', title: '歌单列表', state: 'ok', message: '2 条：网易云 1 个、QQ音乐 1 个' },
+            { key: 'qq_recommend', title: 'QQ 推荐歌单', state: 'ok', message: '每轮取 3 个推荐歌单、每个最多 100 首，合并进「QQ推荐」全量替换', hint: '匿名直连官方接口、无需登录；QQ 限速 1 次 / 5 秒，一轮约多花 15 秒' },
             { key: 'host', title: '宿主音乐订阅', state: 'ok', message: '宿主提供音乐搜索 / 识别接口', hint: '搜哪些库由「设置 → 音乐元数据源」决定' },
           ],
           playlists: [{ line: 1, platform: 'netease', name: '我的收藏' }, { line: 2, platform: 'qq', name: 'QQ 精选' }],

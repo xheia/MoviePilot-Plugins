@@ -60,16 +60,20 @@ const isDark = computed(() => theme.global.current.value.dark)
 const frameStyle = computed(() => ({ maxWidth: `${previewWidth.value}px` }))
 
 const mockConfig = {
-  enabled: true,
-  cron: '0 4 * * *',
+  ncm_api_url: 'http://192.168.1.100:1630',
+  playlists: 'https://music.163.com/playlist?id=123456789:我的收藏\nqq:8888888888:QQ 精选',
   media_server: ['Plex'],
+  cron: '0 4 * * *',
   exact_match: true,
   subscribe_user: '歌单订阅',
-  ncm_api_url: 'http://192.168.1.100:1630',
-  wymusic_paths: '123456789:我的收藏\n987654321:午后咖啡',
+  subscribe_workers: 2,
   wy_daily_list: false,
   wy_daily_song: false,
-  qqmusic_paths: '8888888888:QQ 精选',
+  spotify_client_id: '',
+  spotify_client_secret: '',
+  qq_recommend_enabled: true,
+  qq_recommend_count: 3,
+  qq_recommend_track_limit: 100,
 }
 
 function toggleTheme() {

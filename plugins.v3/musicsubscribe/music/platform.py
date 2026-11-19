@@ -1,6 +1,8 @@
 """歌单获取适配层（网易云 / QQ音乐 / Spotify）。
 
-统一接口：``fetch_playlist(identifier, name="") -> (播放列表名, [Track, ...])``。
+统一接口：``fetch_playlist(identifier, name="") -> (播放列表名, [Track, ...])``；
+可选接口：``recommend_playlists(limit) -> [(标识符, 歌单名), ...]``，目前只有
+QQ 音乐提供（匿名「推荐歌单」），其它平台默认返回空列表。
 配置页的「歌单列表」按平台把每一行路由到这里，插件主路径与新增平台共用同一套代码。
 
 酷狗 / 酷我 / 咪咕三家社区公开接口实测已失效（拒绝访问 / 请求非法 / 返回 HTML），
@@ -51,6 +53,13 @@ class MusicPlatform:
         :return: ``(播放列表名, [Track, ...])``；失败时抛 :class:`PlatformError`。
         """
         raise NotImplementedError
+
+    def recommend_playlists(self, limit: int = 3) -> List[Tuple[str, str]]:
+        """平台提供的「推荐歌单」列表，返回 ``[(标识符, 歌单名), ...]``。
+
+        默认返回空列表：只有 QQ 音乐有匿名可取的推荐入口。
+        """
+        return []
 
     def links(self, track: Track) -> Dict[str, str]:
         """歌曲 / 专辑 / 歌手的来源链接（见 :mod:`.sourcelink`）。"""
@@ -161,6 +170,11 @@ class QQAdapter(MusicPlatform):
         from .qqmusic import QQMusicClient
         tracks = QQMusicClient().playlist_tracks(identifier)
         return (name or f"QQ音乐歌单{identifier}"), tracks
+
+    def recommend_playlists(self, limit: int = 3) -> List[Tuple[str, str]]:
+        """QQ 音乐「推荐歌单」（匿名接口），返回 ``[(tid, 歌单名), ...]``。"""
+        from .qqmusic import QQMusicClient
+        return QQMusicClient().recommend_playlists(limit)
 
 
 # ======================================================================

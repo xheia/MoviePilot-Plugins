@@ -48,16 +48,18 @@ const _hoisted_23 = { class: "ms-section" };
 const _hoisted_24 = { class: "ms-section" };
 const _hoisted_25 = { class: "ms-section" };
 const _hoisted_26 = { class: "ms-section" };
-const _hoisted_27 = { class: "ms-login-state" };
-const _hoisted_28 = {
+const _hoisted_27 = { class: "ms-row" };
+const _hoisted_28 = { class: "ms-section" };
+const _hoisted_29 = { class: "ms-login-state" };
+const _hoisted_30 = {
   key: 0,
   class: "ms-qr"
 };
-const _hoisted_29 = ["src"];
-const _hoisted_30 = { class: "ms-qr__tip" };
-const _hoisted_31 = { class: "ms-section" };
-const _hoisted_32 = { class: "ms-row" };
-const _hoisted_33 = { class: "ms-foot" };
+const _hoisted_31 = ["src"];
+const _hoisted_32 = { class: "ms-qr__tip" };
+const _hoisted_33 = { class: "ms-section" };
+const _hoisted_34 = { class: "ms-row" };
+const _hoisted_35 = { class: "ms-foot" };
 
 const {computed,onMounted,onUnmounted,reactive,ref} = await importShared('vue');
 
@@ -89,6 +91,9 @@ const DEFAULTS = {
   wy_daily_song: false,
   spotify_client_id: '',
   spotify_client_secret: '',
+  qq_recommend_enabled: false,
+  qq_recommend_count: 3,
+  qq_recommend_track_limit: 100,
 };
 
 const tab = ref('basic');
@@ -356,18 +361,18 @@ return (_ctx, _cache) => {
         ]),
         _createElementVNode("div", _hoisted_5, [
           _createElementVNode("div", _hoisted_6, [
-            _cache[14] || (_cache[14] = _createElementVNode("span", null, "MoviePilot", -1)),
+            _cache[17] || (_cache[17] = _createElementVNode("span", null, "MoviePilot", -1)),
             _createVNode(_component_v_icon, {
               icon: "mdi-chevron-right",
               size: "13"
             }),
-            _cache[15] || (_cache[15] = _createElementVNode("span", null, "插件", -1))
+            _cache[18] || (_cache[18] = _createElementVNode("span", null, "插件", -1))
           ]),
-          _cache[16] || (_cache[16] = _createElementVNode("h1", { class: "ms-head__title" }, "歌单同步与订阅", -1))
+          _cache[19] || (_cache[19] = _createElementVNode("h1", { class: "ms-head__title" }, "歌单同步与订阅", -1))
         ])
       ]),
       _createElementVNode("div", _hoisted_7, [
-        _cache[18] || (_cache[18] = _createElementVNode("span", { class: "ms-chip ms-chip--muted" }, "同步歌单 · 订阅缺歌", -1)),
+        _cache[21] || (_cache[21] = _createElementVNode("span", { class: "ms-chip ms-chip--muted" }, "同步歌单 · 订阅缺歌", -1)),
         (dirty.value)
           ? (_openBlock(), _createElementBlock("span", _hoisted_8, "有改动未保存"))
           : _createCommentVNode("", true),
@@ -379,7 +384,7 @@ return (_ctx, _cache) => {
           loading: saving.value,
           onClick: save
         }, {
-          default: _withCtx(() => [...(_cache[17] || (_cache[17] = [
+          default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
             _createTextVNode("保存", -1)
           ]))]),
           _: 1
@@ -401,19 +406,19 @@ return (_ctx, _cache) => {
     }, {
       default: _withCtx(() => [
         _createVNode(_component_v_tab, { value: "basic" }, {
-          default: _withCtx(() => [...(_cache[19] || (_cache[19] = [
+          default: _withCtx(() => [...(_cache[22] || (_cache[22] = [
             _createTextVNode("基本设置", -1)
           ]))]),
           _: 1
         }),
         _createVNode(_component_v_tab, { value: "playlists" }, {
-          default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
+          default: _withCtx(() => [...(_cache[23] || (_cache[23] = [
             _createTextVNode("歌单列表", -1)
           ]))]),
           _: 1
         }),
         _createVNode(_component_v_tab, { value: "advanced" }, {
-          default: _withCtx(() => [...(_cache[21] || (_cache[21] = [
+          default: _withCtx(() => [...(_cache[24] || (_cache[24] = [
             _createTextVNode("高级设置", -1)
           ]))]),
           _: 1
@@ -445,8 +450,8 @@ return (_ctx, _cache) => {
             (tab.value === 'basic')
               ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                   _createElementVNode("section", _hoisted_10, [
-                    _cache[23] || (_cache[23] = _createElementVNode("h3", { class: "ms-section__title" }, "首次使用只需 3 步", -1)),
-                    _cache[24] || (_cache[24] = _createElementVNode("p", { class: "ms-hint" }, " ① 填 ncm-api 地址 → ② 选媒体服务器 → ③ 到「歌单列表」粘贴歌单链接。 插件做两件事：把歌单同步成 Plex / Emby 播放列表，把曲库里缺的歌汇总成订阅清单， 由你决定按歌曲、专辑或整单订阅。 ", -1)),
+                    _cache[26] || (_cache[26] = _createElementVNode("h3", { class: "ms-section__title" }, "首次使用只需 3 步", -1)),
+                    _cache[27] || (_cache[27] = _createElementVNode("p", { class: "ms-hint" }, " ① 填 ncm-api 地址 → ② 选媒体服务器 → ③ 到「歌单列表」粘贴歌单链接。 插件做两件事：把歌单同步成 Plex / Emby 播放列表，把曲库里缺的歌汇总成订阅清单， 由你决定按歌曲、专辑或整单订阅。 ", -1)),
                     _createElementVNode("div", _hoisted_11, [
                       _createVNode(_component_v_text_field, {
                         modelValue: form.ncm_api_url,
@@ -461,13 +466,13 @@ return (_ctx, _cache) => {
                         loading: probing.value,
                         onClick: probe
                       }, {
-                        default: _withCtx(() => [...(_cache[22] || (_cache[22] = [
+                        default: _withCtx(() => [...(_cache[25] || (_cache[25] = [
                           _createTextVNode("探测连通性", -1)
                         ]))]),
                         _: 1
                       }, 8, ["loading"])
                     ]),
-                    _cache[25] || (_cache[25] = _createElementVNode("p", { class: "ms-hint" }, "网易云的取数与登录都通过本地 ncm-api 容器；容器内 3000 端口建议映射到宿主 1630。", -1)),
+                    _cache[28] || (_cache[28] = _createElementVNode("p", { class: "ms-hint" }, "网易云的取数与登录都通过本地 ncm-api 容器；容器内 3000 端口建议映射到宿主 1630。", -1)),
                     (probeResult.value)
                       ? (_openBlock(), _createBlock(_component_v_alert, {
                           key: 0,
@@ -492,19 +497,19 @@ return (_ctx, _cache) => {
                       label: "同步到哪些媒体服务器",
                       placeholder: "请选择已启用的媒体服务器"
                     }, null, 8, ["modelValue", "items"]),
-                    _cache[26] || (_cache[26] = _createElementVNode("p", { class: "ms-hint" }, "列表来自「设置 → 媒体服务器」里已启用的服务器，支持多选。", -1))
+                    _cache[29] || (_cache[29] = _createElementVNode("p", { class: "ms-hint" }, "列表来自「设置 → 媒体服务器」里已启用的服务器，支持多选。", -1))
                   ]),
                   _createVNode(_component_v_divider),
                   _createElementVNode("section", _hoisted_12, [
-                    _cache[29] || (_cache[29] = _createElementVNode("h3", { class: "ms-section__title" }, "一键自检", -1)),
-                    _cache[30] || (_cache[30] = _createElementVNode("p", { class: "ms-hint" }, "逐项检查服务连通、媒体服务器、歌单格式与宿主音乐订阅能力；配错了会直接告诉你要改哪里。", -1)),
+                    _cache[32] || (_cache[32] = _createElementVNode("h3", { class: "ms-section__title" }, "一键自检", -1)),
+                    _cache[33] || (_cache[33] = _createElementVNode("p", { class: "ms-hint" }, "逐项检查服务连通、媒体服务器、歌单格式与宿主音乐订阅能力；配错了会直接告诉你要改哪里。", -1)),
                     _createVNode(_component_v_btn, {
                       variant: "tonal",
                       "prepend-icon": "mdi-stethoscope",
                       loading: checking.value,
                       onClick: runCheck
                     }, {
-                      default: _withCtx(() => [...(_cache[27] || (_cache[27] = [
+                      default: _withCtx(() => [...(_cache[30] || (_cache[30] = [
                         _createTextVNode("开始自检", -1)
                       ]))]),
                       _: 1
@@ -516,7 +521,7 @@ return (_ctx, _cache) => {
                               key: c.key,
                               class: _normalizeClass(['ms-check__row', 'ms-check--' + c.state])
                             }, [
-                              _cache[28] || (_cache[28] = _createElementVNode("span", { class: "ms-check__state" }, null, -1)),
+                              _cache[31] || (_cache[31] = _createElementVNode("span", { class: "ms-check__state" }, null, -1)),
                               _createElementVNode("span", _hoisted_14, _toDisplayString(c.title), 1),
                               _createElementVNode("span", _hoisted_15, [
                                 _createTextVNode(_toDisplayString(c.message), 1),
@@ -532,8 +537,8 @@ return (_ctx, _cache) => {
                 ], 64))
               : (tab.value === 'playlists')
                 ? (_openBlock(), _createElementBlock("section", _hoisted_17, [
-                    _cache[32] || (_cache[32] = _createElementVNode("h3", { class: "ms-section__title" }, "歌单列表", -1)),
-                    _cache[33] || (_cache[33] = _createElementVNode("p", { class: "ms-hint" }, [
+                    _cache[35] || (_cache[35] = _createElementVNode("h3", { class: "ms-section__title" }, "歌单列表", -1)),
+                    _cache[36] || (_cache[36] = _createElementVNode("p", { class: "ms-hint" }, [
                       _createTextVNode(" 每行一条，"),
                       _createElementVNode("b", null, "直接粘贴歌单链接就能自动识别平台"),
                       _createTextVNode("（网易云 / QQ音乐 / Spotify）。 也可以写 "),
@@ -573,7 +578,7 @@ return (_ctx, _cache) => {
                                 loading: !!testing[line.no],
                                 onClick: $event => (testLine(line))
                               }, {
-                                default: _withCtx(() => [...(_cache[31] || (_cache[31] = [
+                                default: _withCtx(() => [...(_cache[34] || (_cache[34] = [
                                   _createTextVNode("测试读取", -1)
                                 ]))]),
                                 _: 1
@@ -585,11 +590,11 @@ return (_ctx, _cache) => {
                         ? (_openBlock(), _createElementBlock("p", _hoisted_22, "列表为空：先粘贴一条歌单再点「测试读取」。"))
                         : _createCommentVNode("", true)
                     ]),
-                    _cache[34] || (_cache[34] = _createElementVNode("p", { class: "ms-hint" }, "「测试读取」会真的去平台取一次歌单，返回曲目数与前几首，保存前就能确认配置对不对。", -1))
+                    _cache[37] || (_cache[37] = _createElementVNode("p", { class: "ms-hint" }, "「测试读取」会真的去平台取一次歌单，返回曲目数与前几首，保存前就能确认配置对不对。", -1))
                   ]))
                 : (_openBlock(), _createElementBlock(_Fragment, { key: 2 }, [
                     _createElementVNode("section", _hoisted_23, [
-                      _cache[35] || (_cache[35] = _createElementVNode("h3", { class: "ms-section__title" }, "定时同步", -1)),
+                      _cache[38] || (_cache[38] = _createElementVNode("h3", { class: "ms-section__title" }, "定时同步", -1)),
                       _createVNode(_component_v_text_field, {
                         modelValue: form.cron,
                         "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((form.cron) = $event)),
@@ -601,23 +606,23 @@ return (_ctx, _cache) => {
                     ]),
                     _createVNode(_component_v_divider),
                     _createElementVNode("section", _hoisted_24, [
-                      _cache[37] || (_cache[37] = _createElementVNode("h3", { class: "ms-section__title" }, "曲库匹配", -1)),
+                      _cache[40] || (_cache[40] = _createElementVNode("h3", { class: "ms-section__title" }, "曲库匹配", -1)),
                       _createVNode(_component_v_switch, {
                         modelValue: form.exact_match,
                         "onUpdate:modelValue": _cache[6] || (_cache[6] = $event => ((form.exact_match) = $event)),
                         color: "primary",
                         inset: ""
                       }, {
-                        label: _withCtx(() => [...(_cache[36] || (_cache[36] = [
+                        label: _withCtx(() => [...(_cache[39] || (_cache[39] = [
                           _createElementVNode("span", { class: "ms-label" }, "曲目精确匹配", -1)
                         ]))]),
                         _: 1
                       }, 8, ["modelValue"]),
-                      _cache[38] || (_cache[38] = _createElementVNode("p", { class: "ms-hint" }, "开启（默认）：歌名命中后「歌名 + 专辑名」或「歌名 + 歌手」任一命中即算匹配，专辑优先、同曲多版本取码率最高；关闭：只按歌名模糊匹配，更宽松但可能并入同名不同版本。", -1))
+                      _cache[41] || (_cache[41] = _createElementVNode("p", { class: "ms-hint" }, "开启（默认）：歌名命中后「歌名 + 专辑名」或「歌名 + 歌手」任一命中即算匹配，专辑优先、同曲多版本取码率最高；关闭：只按歌名模糊匹配，更宽松但可能并入同名不同版本。", -1))
                     ]),
                     _createVNode(_component_v_divider),
                     _createElementVNode("section", _hoisted_25, [
-                      _cache[39] || (_cache[39] = _createElementVNode("h3", { class: "ms-section__title" }, "缺失订阅", -1)),
+                      _cache[42] || (_cache[42] = _createElementVNode("h3", { class: "ms-section__title" }, "缺失订阅", -1)),
                       _createVNode(_component_v_text_field, {
                         modelValue: form.subscribe_user,
                         "onUpdate:modelValue": _cache[7] || (_cache[7] = $event => ((form.subscribe_user) = $event)),
@@ -638,13 +643,60 @@ return (_ctx, _cache) => {
                         hint: "同时搜索 / 识别 / 订阅的条数（1-8）",
                         "persistent-hint": ""
                       }, null, 8, ["modelValue"]),
-                      _cache[40] || (_cache[40] = _createElementVNode("p", { class: "ms-hint" }, "订阅走宿主官方音乐接口，插件不指定音乐来源；搜哪些库由「设置 → 音乐元数据源」决定，没启用会订阅失败。", -1))
+                      _cache[43] || (_cache[43] = _createElementVNode("p", { class: "ms-hint" }, "订阅走宿主官方音乐接口，插件不指定音乐来源；搜哪些库由「设置 → 音乐元数据源」决定，没启用会订阅失败。", -1))
                     ]),
                     _createVNode(_component_v_divider),
                     _createElementVNode("section", _hoisted_26, [
-                      _cache[45] || (_cache[45] = _createElementVNode("h3", { class: "ms-section__title" }, "网易云登录（仅每日推荐需要）", -1)),
-                      _cache[46] || (_cache[46] = _createElementVNode("p", { class: "ms-hint" }, "同步公开歌单不需要登录。下面两个开关每天会新建播放列表，按需开启。", -1)),
+                      _cache[45] || (_cache[45] = _createElementVNode("h3", { class: "ms-section__title" }, "QQ 音乐推荐歌单", -1)),
+                      _cache[46] || (_cache[46] = _createElementVNode("p", { class: "ms-hint" }, "开启后每轮自动读取 QQ 音乐「推荐歌单」，合并成一个固定播放列表「QQ推荐」并全量替换（旧曲目会被清掉，不会越堆越多）。匿名直连官方接口，不需要 QQ 登录，也不需要额外部署服务；只开这一项时 ncm-api 地址可留空。", -1)),
+                      _createVNode(_component_v_switch, {
+                        modelValue: form.qq_recommend_enabled,
+                        "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((form.qq_recommend_enabled) = $event)),
+                        color: "primary",
+                        inset: ""
+                      }, {
+                        label: _withCtx(() => [...(_cache[44] || (_cache[44] = [
+                          _createElementVNode("span", { class: "ms-label" }, "同步 QQ 推荐歌单", -1)
+                        ]))]),
+                        _: 1
+                      }, 8, ["modelValue"]),
                       _createElementVNode("div", _hoisted_27, [
+                        _createVNode(_component_v_text_field, {
+                          modelValue: form.qq_recommend_count,
+                          "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((form.qq_recommend_count) = $event)),
+                          modelModifiers: { number: true },
+                          type: "number",
+                          min: "1",
+                          max: "10",
+                          step: "1",
+                          disabled: !form.qq_recommend_enabled,
+                          class: "ms-row__grow",
+                          label: "每轮取几个推荐歌单",
+                          hint: "1-10，默认 3",
+                          "persistent-hint": ""
+                        }, null, 8, ["modelValue", "disabled"]),
+                        _createVNode(_component_v_text_field, {
+                          modelValue: form.qq_recommend_track_limit,
+                          "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((form.qq_recommend_track_limit) = $event)),
+                          modelModifiers: { number: true },
+                          type: "number",
+                          min: "1",
+                          max: "500",
+                          step: "10",
+                          disabled: !form.qq_recommend_enabled,
+                          class: "ms-row__grow",
+                          label: "每个歌单最多取多少首",
+                          hint: "1-500，默认 100",
+                          "persistent-hint": ""
+                        }, null, 8, ["modelValue", "disabled"])
+                      ]),
+                      _cache[47] || (_cache[47] = _createElementVNode("p", { class: "ms-hint" }, "推荐歌单常有几百首，QQ 接口限速 1 次 / 5 秒；数量与上限调得越大，一轮同步越久、缺歌清单也越多。", -1))
+                    ]),
+                    _createVNode(_component_v_divider),
+                    _createElementVNode("section", _hoisted_28, [
+                      _cache[52] || (_cache[52] = _createElementVNode("h3", { class: "ms-section__title" }, "网易云登录（仅每日推荐需要）", -1)),
+                      _cache[53] || (_cache[53] = _createElementVNode("p", { class: "ms-hint" }, "同步公开歌单不需要登录。下面两个开关每天会新建播放列表，按需开启。", -1)),
+                      _createElementVNode("div", _hoisted_29, [
                         _createElementVNode("span", {
                           class: _normalizeClass(['ms-chip', loggedIn.value ? 'ms-chip--ok' : 'ms-chip--muted'])
                         }, [
@@ -661,7 +713,7 @@ return (_ctx, _cache) => {
                           loading: qrLoading.value,
                           onClick: getQrcode
                         }, {
-                          default: _withCtx(() => [...(_cache[41] || (_cache[41] = [
+                          default: _withCtx(() => [...(_cache[48] || (_cache[48] = [
                             _createTextVNode("扫码登录", -1)
                           ]))]),
                           _: 1
@@ -674,75 +726,75 @@ return (_ctx, _cache) => {
                           disabled: !loggedIn.value,
                           onClick: logout
                         }, {
-                          default: _withCtx(() => [...(_cache[42] || (_cache[42] = [
+                          default: _withCtx(() => [...(_cache[49] || (_cache[49] = [
                             _createTextVNode("退出", -1)
                           ]))]),
                           _: 1
                         }, 8, ["disabled"])
                       ]),
                       (qrimg.value)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_28, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_30, [
                             _createElementVNode("img", {
                               src: qrimg.value,
                               alt: "网易云扫码二维码"
-                            }, null, 8, _hoisted_29),
-                            _createElementVNode("div", _hoisted_30, _toDisplayString(qrMessage.value), 1)
+                            }, null, 8, _hoisted_31),
+                            _createElementVNode("div", _hoisted_32, _toDisplayString(qrMessage.value), 1)
                           ]))
                         : _createCommentVNode("", true),
                       _createVNode(_component_v_switch, {
                         modelValue: form.wy_daily_list,
-                        "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((form.wy_daily_list) = $event)),
+                        "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((form.wy_daily_list) = $event)),
                         color: "primary",
                         inset: ""
                       }, {
-                        label: _withCtx(() => [...(_cache[43] || (_cache[43] = [
+                        label: _withCtx(() => [...(_cache[50] || (_cache[50] = [
                           _createElementVNode("span", { class: "ms-label" }, "同步每日推荐歌单", -1)
                         ]))]),
                         _: 1
                       }, 8, ["modelValue"]),
                       _createVNode(_component_v_switch, {
                         modelValue: form.wy_daily_song,
-                        "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((form.wy_daily_song) = $event)),
+                        "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((form.wy_daily_song) = $event)),
                         color: "primary",
                         inset: ""
                       }, {
-                        label: _withCtx(() => [...(_cache[44] || (_cache[44] = [
+                        label: _withCtx(() => [...(_cache[51] || (_cache[51] = [
                           _createElementVNode("span", { class: "ms-label" }, "同步每日推荐歌曲", -1)
                         ]))]),
                         _: 1
                       }, 8, ["modelValue"])
                     ]),
                     _createVNode(_component_v_divider),
-                    _createElementVNode("section", _hoisted_31, [
-                      _cache[47] || (_cache[47] = _createElementVNode("h3", { class: "ms-section__title" }, "Spotify 凭据（仅 Spotify 歌单需要）", -1)),
-                      _createElementVNode("div", _hoisted_32, [
+                    _createElementVNode("section", _hoisted_33, [
+                      _cache[54] || (_cache[54] = _createElementVNode("h3", { class: "ms-section__title" }, "Spotify 凭据（仅 Spotify 歌单需要）", -1)),
+                      _createElementVNode("div", _hoisted_34, [
                         _createVNode(_component_v_text_field, {
                           modelValue: form.spotify_client_id,
-                          "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((form.spotify_client_id) = $event)),
+                          "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((form.spotify_client_id) = $event)),
                           label: "Client ID",
                           class: "ms-row__grow"
                         }, null, 8, ["modelValue"]),
                         _createVNode(_component_v_text_field, {
                           modelValue: form.spotify_client_secret,
-                          "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((form.spotify_client_secret) = $event)),
+                          "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((form.spotify_client_secret) = $event)),
                           label: "Client Secret",
                           class: "ms-row__grow",
                           type: "password"
                         }, null, 8, ["modelValue"])
                       ]),
-                      _cache[48] || (_cache[48] = _createElementVNode("p", { class: "ms-hint" }, "在 developer.spotify.com/dashboard 创建 App 后取用；只支持公开歌单。", -1))
+                      _cache[55] || (_cache[55] = _createElementVNode("p", { class: "ms-hint" }, "在 developer.spotify.com/dashboard 创建 App 后取用；只支持公开歌单。", -1))
                     ])
                   ], 64))
           ], 64))
     ]),
-    _createElementVNode("footer", _hoisted_33, [
+    _createElementVNode("footer", _hoisted_35, [
       _createVNode(_component_v_btn, {
         variant: "tonal",
         "prepend-icon": "mdi-play-circle-outline",
         loading: running.value,
         onClick: runOnce
       }, {
-        default: _withCtx(() => [...(_cache[49] || (_cache[49] = [
+        default: _withCtx(() => [...(_cache[56] || (_cache[56] = [
           _createTextVNode("立即同步一次", -1)
         ]))]),
         _: 1
@@ -751,9 +803,9 @@ return (_ctx, _cache) => {
       _createVNode(_component_v_btn, {
         variant: "text",
         "prepend-icon": "mdi-format-list-bulleted",
-        onClick: _cache[13] || (_cache[13] = $event => (emit('switch')))
+        onClick: _cache[16] || (_cache[16] = $event => (emit('switch')))
       }, {
-        default: _withCtx(() => [...(_cache[50] || (_cache[50] = [
+        default: _withCtx(() => [...(_cache[57] || (_cache[57] = [
           _createTextVNode("查看缺失清单", -1)
         ]))]),
         _: 1
@@ -764,6 +816,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const ConfigComponent = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-3e5e1ea1"]]);
+const ConfigComponent = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-a2eadbe0"]]);
 
 export { ConfigComponent as default };

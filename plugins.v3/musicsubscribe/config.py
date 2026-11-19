@@ -10,6 +10,9 @@
 * 或写 ``歌单ID:播放列表名``（纯数字 ID 默认按网易云处理）；
 * 需要指定平台时写 ``qq:123456:名称`` / ``spotify:xxx:名称``；
 * 末尾 ``:张三,李四`` 仍是 Emby 多用户隔离，可省略。
+
+高级设置里另有「QQ 推荐歌单」三个键：开关、每轮取几个推荐歌单、每个歌单
+最多取多少首，详见 ``README.md`` 4.1 节。
 """
 
 from __future__ import annotations
@@ -53,7 +56,7 @@ _URL_PLATFORMS = (
     ("open.spotify.com", "spotify"),
 )
 
-#: 默认配置（必填 3 项 + 高级 8 项）
+#: 默认配置（必填 3 项 + 高级项）
 DEFAULTS: Dict[str, Any] = {
     # --- 必填 ---
     "ncm_api_url": DEFAULT_NCM_API_URL,
@@ -68,18 +71,24 @@ DEFAULTS: Dict[str, Any] = {
     "wy_daily_song": False,
     "spotify_client_id": "",
     "spotify_client_secret": "",
+    # QQ 音乐「推荐歌单」：匿名直连官方接口，合并进一个固定播放列表全量替换
+    "qq_recommend_enabled": False,
+    "qq_recommend_count": 3,
+    "qq_recommend_track_limit": 100,
 }
 
 #: 首次使用必须填的三项（前端「基本设置」区）
 REQUIRED_KEYS = ("ncm_api_url", "playlists", "media_server")
 
-_BOOL_KEYS = ("exact_match", "wy_daily_list", "wy_daily_song")
+_BOOL_KEYS = ("exact_match", "wy_daily_list", "wy_daily_song", "qq_recommend_enabled")
 _STR_KEYS = (
     "cron", "ncm_api_url", "playlists", "subscribe_user",
     "spotify_client_id", "spotify_client_secret",
 )
 _INT_KEYS: Dict[str, Tuple[int, int]] = {
     "subscribe_workers": (1, MAX_SUBSCRIBE_WORKERS),
+    "qq_recommend_count": (1, 10),
+    "qq_recommend_track_limit": (1, 500),
 }
 
 

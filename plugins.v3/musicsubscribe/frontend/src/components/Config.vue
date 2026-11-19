@@ -121,6 +121,23 @@
           </section>
           <v-divider />
           <section class="ms-section">
+            <h3 class="ms-section__title">QQ 音乐推荐歌单</h3>
+            <p class="ms-hint">开启后每轮自动读取 QQ 音乐「推荐歌单」，合并成一个固定播放列表「QQ推荐」并全量替换（旧曲目会被清掉，不会越堆越多）。匿名直连官方接口，不需要 QQ 登录，也不需要额外部署服务；只开这一项时 ncm-api 地址可留空。</p>
+            <v-switch v-model="form.qq_recommend_enabled" color="primary" inset>
+              <template #label><span class="ms-label">同步 QQ 推荐歌单</span></template>
+            </v-switch>
+            <div class="ms-row">
+              <v-text-field v-model.number="form.qq_recommend_count" type="number" min="1" max="10" step="1"
+                :disabled="!form.qq_recommend_enabled" class="ms-row__grow"
+                label="每轮取几个推荐歌单" hint="1-10，默认 3" persistent-hint />
+              <v-text-field v-model.number="form.qq_recommend_track_limit" type="number" min="1" max="500" step="10"
+                :disabled="!form.qq_recommend_enabled" class="ms-row__grow"
+                label="每个歌单最多取多少首" hint="1-500，默认 100" persistent-hint />
+            </div>
+            <p class="ms-hint">推荐歌单常有几百首，QQ 接口限速 1 次 / 5 秒；数量与上限调得越大，一轮同步越久、缺歌清单也越多。</p>
+          </section>
+          <v-divider />
+          <section class="ms-section">
             <h3 class="ms-section__title">网易云登录（仅每日推荐需要）</h3>
             <p class="ms-hint">同步公开歌单不需要登录。下面两个开关每天会新建播放列表，按需开启。</p>
             <div class="ms-login-state">
@@ -183,6 +200,9 @@ const DEFAULTS = {
   wy_daily_song: false,
   spotify_client_id: '',
   spotify_client_secret: '',
+  qq_recommend_enabled: false,
+  qq_recommend_count: 3,
+  qq_recommend_track_limit: 100,
 }
 
 const tab = ref('basic')

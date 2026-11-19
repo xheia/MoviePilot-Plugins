@@ -118,7 +118,8 @@ class EmbyMusic(Emby):
         )
 
     def push(self, playlist_title: str, tracks: List[Track], users: Optional[List[str]] = None,
-             exact_match: bool = True, index: Any = None) -> Tuple[int, List[Track]]:
+             exact_match: bool = True, index: Any = None,
+             replace: bool = False) -> Tuple[int, List[Track]]:
         """把曲目推送进播放列表，返回 ``(新增条数, 库内缺失的曲目)``。
 
         Emby 的播放列表按用户隔离：``users`` 的第一位用于检索与创建，
@@ -126,6 +127,8 @@ class EmbyMusic(Emby):
 
         :param index: 可选的曲库索引（:class:`~music.index.LibraryIndex`）；
             带上后逐曲匹配在本地完成，不再向媒体库发检索请求。
+        :param replace: 全量替换：先删掉每个用户下的同名播放列表再重建；
+            删除失败会降级为只增不减。
         """
         if not tracks:
             return 0, []
@@ -137,7 +140,7 @@ class EmbyMusic(Emby):
         self.user = self.get_user(targets[0])
         self.load()
         playlist_id, existing_ids, existing_names = self.playlist_items(playlist_title)
-        known = set(existing_names)
+        known = set() if replace else set(existing_names)
         found_ids: List[str] = []
         missing: List[Track] = []
         for track in tracks:
@@ -149,6 +152,9 @@ class EmbyMusic(Emby):
             else:
                 missing.append(track)
         if found_ids:
+            # 全量替换：确认本轮确实匹配到了曲目才删旧列表，删除失败则降级为追加
+            if playlist_id and replace and self.delete_playlist(playlist_id):
+                playlist_id, existing_ids = "", []
             if playlist_id:
                 self.add_items(playlist_id, [i for i in found_ids if i not in existing_ids])
             else:
@@ -159,6 +165,8 @@ class EmbyMusic(Emby):
                 self.user = self.get_user(user)
                 self.load()
                 other_id, other_ids, _ = self.playlist_items(playlist_title)
+                if other_id and replace and self.delete_playlist(other_id):
+                    other_id, other_ids = "", []
                 if other_id:
                     self.add_items(other_id, [i for i in found_ids if i not in other_ids], user)
                 else:
@@ -166,6 +174,26 @@ class EmbyMusic(Emby):
             except Exception as error:  # noqa: BLE001 - 单个用户失败不影响主流程
                 logger.error(f"Emby为用户[{user}]同步播放列表[{playlist_title}]失败：{error}")
         return len(found_ids), missing
+
+    def delete_playlist(self, playlist_id: str) -> bool:
+        """删除播放列表（全量替换用）。
+
+        Emby 的删除端点是 ``POST /emby/Items/{Id}/Delete``，复用宿主的
+        ``post_data``，不引入 DELETE 请求依赖；删除失败时上层降级为只增不减。
+        """
+        if not playlist_id:
+            return False
+        url = f"{self._host}emby/Items/{playlist_id}/Delete?api_key={self._apikey}"
+        try:
+            response = self.post_data(url, headers={"Content-Type": "application/json"})
+            if response is not None and getattr(response, "status_code", 0) in (200, 204):
+                logger.info(f"Emby全量替换：已删除旧播放列表[{playlist_id}]")
+                return True
+            logger.error(f"Emby全量替换：删除旧播放列表[{playlist_id}]失败，"
+                         f"本轮降级为只增不减")
+        except Exception as error:  # noqa: BLE001 - 删除失败降级为追加
+            logger.error(f"Emby全量替换：删除旧播放列表[{playlist_id}]失败：{error}")
+        return False
 
     def create_playlist(self, name: str, ids: List[str], user: str = settings.SUPERUSER) -> bool:
         """创建播放列表。"""

@@ -20,6 +20,10 @@
 **v2.6.0 起**：配置项收敛为「必填 3 项 + 高级设置」，三个歌单文本框合并成
 一个自动识别平台的列表；下线酷狗 / 酷我 / 咪咕，修正 Spotify 凭据与分页；
 新增一键自检、逐行格式校验、歌单测试读取；订阅支持粒度标注与整单订阅。
+
+**v2.7.0 起**：新增 QQ 音乐「推荐歌单」——匿名直连官方 PlaylistSquare 接口
+（无需登录、无需额外部署服务），把 N 个推荐歌单合并成固定播放列表「QQ推荐」，
+每轮全量替换，避免推荐内容变化后在媒体服务器里堆积历史播放列表。
 """
 
 import threading
@@ -67,6 +71,10 @@ SNAPSHOT_KEY = "playlist_snapshot"
 RETRY_COOLDOWN = 3600
 #: 订阅历史保留天数（过期且不在宿主订阅列表才清理）
 HISTORY_KEEP_DAYS = 90
+#: QQ 音乐推荐歌单：N 个推荐歌单合并成这一个播放列表，每轮全量替换
+QQ_RECOMMEND_PLAYLIST = "QQ推荐"
+#: 快照键（必须稳定，接口失败时才能沿用上一轮的推荐结果）
+QQ_RECOMMEND_LABEL = "QQ推荐歌单"
 
 
 class PlaylistJob:
@@ -78,7 +86,7 @@ class PlaylistJob:
 
     def __init__(self, source: str, name: str, users: List[str],
                  fetch: Callable[[], List[Tuple[str, List[Track]]]], label: str = "",
-                 error: str = "") -> None:
+                 error: str = "", replace: bool = False) -> None:
         self.source = source
         self.name = name
         self.users = users
@@ -86,6 +94,8 @@ class PlaylistJob:
         self.label = label or name
         #: 配置行格式不规范时直接带着原因跳过
         self.error = error
+        #: 全量替换：推送前删掉同名播放列表再重建（QQ 推荐歌单专用）
+        self.replace = replace
 
 
 class MusicSubscribe(_PluginBase):
@@ -96,7 +106,7 @@ class MusicSubscribe(_PluginBase):
     # 插件图标
     plugin_icon = "music.png"
     # 插件版本
-    plugin_version = "2.6.0"
+    plugin_version = "2.7.0"
     # 插件作者
     plugin_author = "xheia"
     # 作者主页
@@ -125,6 +135,10 @@ class MusicSubscribe(_PluginBase):
     _playlists = ""
     _wy_daily_list = False
     _wy_daily_song = False
+    #: QQ 音乐推荐歌单（匿名直连官方接口，无需登录）
+    _qq_recommend_enabled = False
+    _qq_recommend_count = 3
+    _qq_recommend_track_limit = 100
 
     # 运行时
     netease: Optional[NeteaseClient] = None
@@ -160,6 +174,9 @@ class MusicSubscribe(_PluginBase):
         self._playlists = cfg["playlists"]
         self._wy_daily_list = cfg["wy_daily_list"]
         self._wy_daily_song = cfg["wy_daily_song"]
+        self._qq_recommend_enabled = cfg["qq_recommend_enabled"]
+        self._qq_recommend_count = cfg["qq_recommend_count"]
+        self._qq_recommend_track_limit = cfg["qq_recommend_track_limit"]
         # 曲库索引与「订阅即入队」是内置行为，不再提供开关
         self._immediate_search = True
         self._library_index = True
@@ -359,15 +376,26 @@ class MusicSubscribe(_PluginBase):
         """平台适配器需要的配置（含登录凭证的落盘目录）。"""
         return {**self._config, "data_path": self.get_data_path()}
 
+    def _needs_ncm_api(self) -> bool:
+        """本轮是否真的会用到 ncm-api（网易云歌单或每日推荐）。
+
+        只开 QQ 推荐歌单时不需要部署 / 填写 ncm-api，自检也不该报红。
+        """
+        if self._wy_daily_list or self._wy_daily_song:
+            return True
+        entries, _ = parse_playlists(self._playlists)
+        return any(item["platform"] == "netease" for item in entries)
+
     def _preflight(self) -> Tuple[bool, List[str]]:
         """运行同步前的硬条件；返回 ``(是否可运行, 阻塞原因)``。"""
         reasons: List[str] = []
         entries, _ = parse_playlists(self._playlists)
-        if not entries and not (self._wy_daily_list or self._wy_daily_song):
+        if not entries and not (self._wy_daily_list or self._wy_daily_song
+                                or self._qq_recommend_enabled):
             reasons.append("还没有配置歌单：在「歌单列表」里粘贴歌单链接或写 ID:名称")
         if not self._media_server:
             reasons.append("还没有选择媒体服务器：在「基本设置」里选择 Plex / Emby")
-        if not (self._ncm_api_url or "").strip():
+        if self._needs_ncm_api() and not (self._ncm_api_url or "").strip():
             reasons.append("还没有填写 ncm-api 服务地址")
         return (not reasons), reasons
 
@@ -383,18 +411,22 @@ class MusicSubscribe(_PluginBase):
             checks.append({"key": key, "title": title, "state": state,
                            "message": message, "hint": hint})
 
-        # 1. ncm-api 真实连通（不是「填了地址就算可用」）
-        try:
-            version = NeteaseClient(
-                base_url=self._ncm_api_url, data_path=self.get_data_path()).ping()
-            if is_example_api_url(self._ncm_api_url):
-                add("ncm", "ncm-api 服务", "warn", f"连通（版本 {version}），但仍是示例地址",
-                    "请把地址改成自己机器的 IP 或 compose 服务名，否则换台机器就失效")
-            else:
-                add("ncm", "ncm-api 服务", "ok", f"连通（版本 {version}）")
-        except Exception as error:  # noqa: BLE001
-            add("ncm", "ncm-api 服务", "error", f"连接失败：{error}",
-                "检查容器是否运行、端口是否映射到 1630、MoviePilot 能否访问该地址")
+        # 1. ncm-api 真实连通（不是「填了地址就算可用」）；本轮用不到就跳过
+        if not self._needs_ncm_api():
+            add("ncm", "ncm-api 服务", "ok", "本轮未用到网易云歌单，无需 ncm-api",
+                "以后添加网易云歌单或每日推荐时，再填写服务地址")
+        else:
+            try:
+                version = NeteaseClient(
+                    base_url=self._ncm_api_url, data_path=self.get_data_path()).ping()
+                if is_example_api_url(self._ncm_api_url):
+                    add("ncm", "ncm-api 服务", "warn", f"连通（版本 {version}），但仍是示例地址",
+                        "请把地址改成自己机器的 IP 或 compose 服务名，否则换台机器就失效")
+                else:
+                    add("ncm", "ncm-api 服务", "ok", f"连通（版本 {version}）")
+            except Exception as error:  # noqa: BLE001
+                add("ncm", "ncm-api 服务", "error", f"连接失败：{error}",
+                    "检查容器是否运行、端口是否映射到 1630、MoviePilot 能否访问该地址")
 
         # 2. 媒体服务器
         if not self._media_server:
@@ -416,12 +448,13 @@ class MusicSubscribe(_PluginBase):
             detail = "；".join(f"第{e['line']}行：{e['error']}" for e in errors[:3])
             add("playlists", "歌单列表", "error",
                 f"{len(entries)} 条可用，{len(errors)} 行不合法", detail)
-        elif not entries and not (self._wy_daily_list or self._wy_daily_song):
+        elif not entries and not (self._wy_daily_list or self._wy_daily_song
+                                  or self._qq_recommend_enabled):
             add("playlists", "歌单列表", "error", "列表为空",
                 "每行一条：直接粘贴歌单链接，或写「歌单ID:播放列表名」")
         elif not entries:
-            add("playlists", "歌单列表", "warn", "列表为空，仅配置了每日推荐",
-                "每日推荐需要网易云登录，建议至少再配一个固定歌单")
+            add("playlists", "歌单列表", "warn", "列表为空，仅配置了推荐 / 每日推荐",
+                "推荐内容每轮会变，建议至少再配一个固定歌单")
         else:
             sources: Dict[str, int] = {}
             for item in entries:
@@ -439,7 +472,15 @@ class MusicSubscribe(_PluginBase):
                 add("spotify", "Spotify 凭据", "error", adapter.unavailable_reason,
                     "到 developer.spotify.com/dashboard 创建 App 后填入高级设置")
 
-        # 5. 宿主音乐订阅能力（元数据源由宿主设置决定，插件无法代配）
+        # 5. QQ 音乐推荐歌单（仅开启时提示：说明全量替换与额外耗时）
+        if self._qq_recommend_enabled:
+            add("qq_recommend", "QQ 推荐歌单", "ok",
+                f"每轮取 {self._qq_recommend_count} 个推荐歌单、每个最多 "
+                f"{self._qq_recommend_track_limit} 首，合并进「{QQ_RECOMMEND_PLAYLIST}」全量替换",
+                f"匿名直连官方接口、无需登录；QQ 限速 1 次 / 5 秒，"
+                f"一轮约多花 {self._qq_recommend_count * 5} 秒")
+
+        # 6. 宿主音乐订阅能力（元数据源由宿主设置决定，插件无法代配）
         try:
             from app.chain.media import MediaChain
             has_music = callable(getattr(MediaChain, "search_music", None))
@@ -1147,6 +1188,7 @@ class MusicSubscribe(_PluginBase):
                 "source": job.source,
                 "name": job.name,
                 "users": list(job.users),
+                "replace": job.replace,
                 "items": [{"name": resolved_name, "tracks": self._snapshot_tracks(tracks)}
                           for resolved_name, tracks in produced],
                 "time": self._now(),
@@ -1215,6 +1257,7 @@ class MusicSubscribe(_PluginBase):
         """推送一个歌单并记账（含播放列表总览回写）。"""
         playlist = snapshot.get("name") or entry.get("name") or ""
         tracks = self._restore_tracks(entry.get("tracks"))
+        replace = bool(snapshot.get("replace"))
         if not playlist or not tracks:
             reason = "歌单名为空" if not playlist else "歌单没有曲目"
             logger.warning(f"{source}[{label}]{reason}，跳过")
@@ -1224,7 +1267,8 @@ class MusicSubscribe(_PluginBase):
                 "hint": self._hint_for(reason)})
             return
         try:
-            added, missing = self._push(server, playlist, tracks, users, index)
+            added, missing = self._push(server, playlist, tracks, users, index,
+                                        replace=replace)
         except Exception as error:  # noqa: BLE001
             logger.error(f"{source}同步播放列表[{playlist}]失败：{error}")
             stats["playlists"].append({
@@ -1243,10 +1287,11 @@ class MusicSubscribe(_PluginBase):
             "message": "歌单读取失败，本次沿用上次快照" if snapshot.get("stale") else ""})
         # 更新歌单的同时把播放列表的总览（摘要）一并写回媒体服务器
         self._update_playlist_summary(server, playlist, source,
-                                      len(tracks), added, len(missing))
+                                      len(tracks), added, len(missing), replace)
 
     def _update_playlist_summary(self, server: Any, playlist: str, source: str,
-                                 total: int, added: int, missing: int) -> None:
+                                 total: int, added: int, missing: int,
+                                 replace: bool = False) -> None:
         """把本轮同步结果写进媒体服务器里播放列表的总览（摘要）。
 
         写失败只记日志：总览是附加信息，不影响歌单与清单本身的结果。
@@ -1254,7 +1299,7 @@ class MusicSubscribe(_PluginBase):
         writer = getattr(server, "update_summary", None)
         if not callable(writer):
             return
-        summary = self._playlist_summary(source, playlist, total, added, missing)
+        summary = self._playlist_summary(source, playlist, total, added, missing, replace)
         try:
             writer(playlist, summary)
         except Exception as error:  # noqa: BLE001
@@ -1264,6 +1309,8 @@ class MusicSubscribe(_PluginBase):
     def _hint_for(message: str) -> str:
         """把同步失败原因翻译成可操作的修复建议（数据页逐歌单展示）。"""
         text = str(message or "")
+        if "推荐歌单" in text:
+            return "QQ 音乐推荐接口临时不可用，本轮沿用上次快照；可在高级设置里关闭「QQ 推荐歌单同步」"
         if "登录" in text or "Cookie" in text:
             return "到配置页「网易云」重新扫码登录；公开歌单不需要登录，只有每日推荐需要"
         if "ncm-api" in text or "连接" in text or "超时" in text:
@@ -1277,11 +1324,13 @@ class MusicSubscribe(_PluginBase):
         return ""
 
     def _playlist_summary(self, source: str, playlist: str, total: int,
-                          added: int, missing: int) -> str:
+                          added: int, missing: int, replace: bool = False) -> str:
         """播放列表总览文案：来源、同步时间与曲目统计。"""
         head = f"由「歌单同步与订阅」同步自 {source or '未知来源'} · {playlist}"
         body = (f"同步时间 {self._now()}｜歌单 {total} 首｜本次新增 {added} 首"
                 + (f"｜库内缺失 {missing} 首（见插件数据页）" if missing else ""))
+        if replace:
+            body += "｜本列表每轮全量替换，旧曲目会被清掉"
         return f"{head}\n{body}"
 
     def _build_index(self, server: Any, server_name: str,
@@ -1313,12 +1362,13 @@ class MusicSubscribe(_PluginBase):
 
     def _push(self, server: Any, playlist: str, tracks: List[Track],
               users: List[str], index: Optional[LibraryIndex] = None,
-              ) -> Tuple[int, List[Track]]:
-        """调用具体媒体服务器的推送实现（带上曲库索引）。"""
+              replace: bool = False) -> Tuple[int, List[Track]]:
+        """调用具体媒体服务器的推送实现（带上曲库索引与全量替换标记）。"""
         if isinstance(server, EmbyMusic):
             return server.push(playlist, tracks, users=users, exact_match=self._exact_match,
-                               index=index)
-        return server.push(playlist, tracks, exact_match=self._exact_match, index=index)
+                               index=index, replace=replace)
+        return server.push(playlist, tracks, exact_match=self._exact_match,
+                           index=index, replace=replace)
 
     def _create_server(self, conf: Any) -> Optional[Any]:
         """按媒体服务器类型创建客户端。"""
@@ -1341,7 +1391,8 @@ class MusicSubscribe(_PluginBase):
     def _has_source(self) -> bool:
         """是否配置了至少一个歌单来源。"""
         return (bool(split_lines(self._playlists))
-                or self._wy_daily_list or self._wy_daily_song)
+                or self._wy_daily_list or self._wy_daily_song
+                or self._qq_recommend_enabled)
 
     def _playlist_jobs(self) -> List[PlaylistJob]:
         """把统一歌单列表展开成待同步任务（平台自动识别，共用一套适配器）。"""
@@ -1358,6 +1409,10 @@ class MusicSubscribe(_PluginBase):
         if self._wy_daily_song:
             jobs.append(PlaylistJob("每日推荐歌曲", "每日歌曲推荐", [],
                                     self._make_fetch("每日推荐歌曲", self._fetch_daily_songs)))
+        if self._qq_recommend_enabled:
+            jobs.append(PlaylistJob("QQ音乐", QQ_RECOMMEND_PLAYLIST, [],
+                                    self._fetch_qq_recommend,
+                                    label=QQ_RECOMMEND_LABEL, replace=True))
         return jobs
 
     def _entry_job(self, item: Dict[str, Any]) -> PlaylistJob:
@@ -1410,6 +1465,44 @@ class MusicSubscribe(_PluginBase):
         """每日推荐歌曲。"""
         self._require_login()
         return self._netease().daily_songs()
+
+    def _fetch_qq_recommend(self) -> List[Tuple[str, List[Track]]]:
+        """QQ 音乐推荐歌单：N 个歌单合并成一个固定播放列表，由全量替换推送。
+
+        单个推荐歌单读取失败只跳过它（其余歌单照常同步）；全部失败才抛错，
+        让 ``_fetch_snapshots()`` 沿用上一轮快照，避免接口抽风清空播放列表。
+        """
+        adapter = get_platform("qq", self._platform_config())
+        items = adapter.recommend_playlists(self._qq_recommend_count)
+        if not items:
+            raise PlatformError("QQ 音乐推荐歌单返回为空（可能是接口临时不可用）")
+        merged: List[Track] = []
+        seen = set()
+        failed = 0
+        for identifier, title in items:
+            try:
+                _, tracks = adapter.fetch_playlist(identifier, title)
+            except Exception as error:  # noqa: BLE001 - 单个推荐歌单失败不影响其它
+                failed += 1
+                logger.warning(f"QQ音乐推荐歌单[{title}]读取失败，跳过：{error}")
+                continue
+            for track in tracks[: self._qq_recommend_track_limit]:
+                if not track.title:
+                    continue
+                key = (compact_text(track.title), compact_text(track.artist),
+                       compact_text(track.album))
+                if key in seen:
+                    continue
+                seen.add(key)
+                merged.append(track)
+            logger.info(f"QQ音乐推荐歌单[{title}]取到 {len(tracks)} 首，"
+                        f"每单最多合并 {self._qq_recommend_track_limit} 首")
+        if not merged:
+            raise PlatformError(
+                f"QQ 音乐推荐歌单全部读取失败（{failed} 个），本轮沿用上次快照")
+        logger.info(f"QQ音乐推荐歌单合并完成：{len(items)} 个歌单 → "
+                    f"播放列表「{QQ_RECOMMEND_PLAYLIST}」{len(merged)} 首")
+        return [(QQ_RECOMMEND_PLAYLIST, merged)]
 
     def _require_login(self) -> None:
         """每日推荐需要登录态；失效时给出可操作的提示。"""
