@@ -70,8 +70,45 @@
           </section>
         </template>
 
-        <!-- 歌单列表：一个框 + 自动识别 -->
+        <!-- 歌单列表：推荐歌单勾选 + 一个框 + 自动识别 -->
         <template v-else-if="tab === 'playlists'">
+          <section class="ms-section">
+            <h3 class="ms-section__title">推荐歌单勾选</h3>
+            <p class="ms-hint">
+              勾选 QQ 音乐 / 网易云的推荐歌单，一键加入下方歌单列表并立即同步；之后按定时周期自动同步。
+              QQ 匿名可取；网易云优先取匿名「推荐歌单」，失败时回退到需扫码登录的「每日推荐歌单」。只支持公开歌单。
+            </p>
+            <div class="ms-row">
+              <v-select v-model="pickPlatform" :items="pickPlatforms" label="平台" class="ms-row__grow" density="compact" />
+              <v-text-field v-model.number="pickLimit" type="number" min="1" max="30" step="1"
+                label="拉取数量" class="ms-row__grow" density="compact" />
+              <v-btn variant="tonal" prepend-icon="mdi-refresh" :loading="pickLoading" @click="loadRecommendations">加载推荐歌单</v-btn>
+            </div>
+            <v-alert v-if="pickHint" type="info" density="compact" variant="tonal" class="mt-2">{{ pickHint }}</v-alert>
+            <div v-if="pickItems.length" class="ms-pick">
+              <div class="ms-pick__bar">
+                <v-btn size="x-small" variant="text" @click="toggleAllPicks">{{ allPicked ? '取消全选' : '全选' }}</v-btn>
+                <span class="ms-pick__count">已选 {{ selectedPicks.length }} / {{ pickItems.length }}</span>
+              </div>
+              <div v-for="item in pickItems" :key="item.platform + ':' + item.identifier" class="ms-pick__row">
+                <v-checkbox-btn v-model="selectedPicks" :value="pickKey(item)" density="compact" />
+                <img v-if="item.cover" class="ms-pick__cover" :src="item.cover" alt="" />
+                <div class="ms-pick__info">
+                  <a v-if="item.source_url" class="ms-pick__name" :href="item.source_url" target="_blank" rel="noopener">{{ item.name }}</a>
+                  <span v-else class="ms-pick__name">{{ item.name }}</span>
+                  <span class="ms-pick__meta">{{ item.identifier }}<span v-if="item.track_count"> · {{ item.track_count }} 首</span></span>
+                </div>
+              </div>
+              <div class="ms-pick__actions">
+                <v-btn variant="tonal" prepend-icon="mdi-plus" :disabled="!selectedPicks.length" :loading="picking" @click="addPicks(false)">加入歌单列表</v-btn>
+                <v-btn color="primary" variant="flat" prepend-icon="mdi-play-circle-outline" :disabled="!selectedPicks.length" :loading="picking" @click="addPicks(true)">加入并立即同步</v-btn>
+              </div>
+              <p v-if="pickResult" class="ms-hint">{{ pickResult }}</p>
+            </div>
+            <p v-else-if="pickLoaded" class="ms-hint">没有加载到推荐歌单，换个平台或稍后重试。</p>
+          </section>
+          <v-divider />
+
           <section class="ms-section">
             <h3 class="ms-section__title">歌单列表</h3>
             <p class="ms-hint">
@@ -230,6 +267,22 @@ let qrKey = ''
 let qrTimer = null
 let runTimer = null
 
+// 推荐歌单勾选
+const pickPlatforms = [
+  { title: 'QQ音乐', value: 'qq' },
+  { title: '网易云', value: 'netease' },
+]
+const pickPlatform = ref('qq')
+const pickLimit = ref(10)
+const pickItems = ref([])
+const selectedPicks = ref([])
+const pickLoading = ref(false)
+const pickLoaded = ref(false)
+const pickHint = ref('')
+const pickResult = ref('')
+const picking = ref(false)
+const allPicked = computed(() => pickItems.value.length > 0 && selectedPicks.value.length === pickItems.value.length)
+
 function call(method, path, data) {
   const fn = props?.api?.[method]
   if (typeof fn !== 'function') throw new Error('API 不可用')
@@ -366,6 +419,26 @@ async function testLine(line) {
   }
 }
 
+function pollRun() {
+  let tries = 0
+  const poll = async () => {
+    try {
+      const st = await call('get', `${PLUGIN}/status`)
+      if (!st?.running || tries++ > 60) {
+        running.value = false
+        runTimer = null
+        return
+      }
+    } catch (e) {
+      running.value = false
+      runTimer = null
+      return
+    }
+    runTimer = setTimeout(poll, 3000)
+  }
+  runTimer = setTimeout(poll, 3500)
+}
+
 async function runOnce() {
   running.value = true
   error.value = ''
@@ -376,26 +449,65 @@ async function runOnce() {
       running.value = false
       return
     }
-    let tries = 0
-    const poll = async () => {
-      try {
-        const st = await call('get', `${PLUGIN}/status`)
-        if (!st?.running || tries++ > 60) {
-          running.value = false
-          runTimer = null
-          return
-        }
-      } catch (e) {
-        running.value = false
-        runTimer = null
-        return
-      }
-      runTimer = setTimeout(poll, 3000)
-    }
-    runTimer = setTimeout(poll, 3500)
+    pollRun()
   } catch (e) {
     error.value = '触发同步失败：' + (e?.message || e)
     running.value = false
+  }
+}
+
+function pickKey(item) { return `${item.platform}:${item.identifier}` }
+
+async function loadRecommendations() {
+  pickLoading.value = true
+  pickLoaded.value = false
+  pickHint.value = ''
+  pickResult.value = ''
+  pickItems.value = []
+  selectedPicks.value = []
+  try {
+    const q = `platform=${encodeURIComponent(pickPlatform.value)}&limit=${pickLimit.value || 10}`
+    const res = await call('get', `${PLUGIN}/recommendations?${q}`)
+    if (res?.code !== 0) {
+      pickHint.value = [res?.message, res?.hint].filter(Boolean).join(' · ')
+    } else {
+      pickItems.value = Array.isArray(res.items) ? res.items : []
+      pickHint.value = res.hint || ''
+      pickLoaded.value = true
+    }
+  } catch (e) {
+    pickHint.value = '加载推荐歌单失败：' + (e?.message || e)
+  } finally {
+    pickLoading.value = false
+  }
+}
+
+function toggleAllPicks() {
+  selectedPicks.value = allPicked.value ? [] : pickItems.value.map(pickKey)
+}
+
+async function addPicks(run) {
+  picking.value = true
+  pickResult.value = ''
+  try {
+    const chosen = pickItems.value.filter(i => selectedPicks.value.includes(pickKey(i)))
+    const items = chosen.map(i => ({ platform: i.platform, identifier: i.identifier, name: i.name }))
+    const res = await call('post', `${PLUGIN}/recommendations/add`, { items, run: !!run })
+    pickResult.value = res?.message || (res?.code === 0 ? '已加入' : '加入失败')
+    if (res?.code !== 0) return
+    // 后端已经写入宿主配置，前端同步刷新，避免「有改动未保存」或旧值覆盖。
+    form.playlists = res.playlists || form.playlists
+    baseline = JSON.stringify({ ...form })
+    if (res.run) {
+      running.value = true
+      pollRun()
+    } else if (res.run_message) {
+      pickResult.value += '；' + res.run_message
+    }
+  } catch (e) {
+    pickResult.value = '加入失败：' + (e?.message || e)
+  } finally {
+    picking.value = false
   }
 }
 
@@ -725,4 +837,14 @@ onUnmounted(() => {
 .ms-line--err { background: #FCEBEB; color: #791F1F; }
 .ms-line__no { flex: none; color: var(--color-text-tertiary); }
 .ms-line__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ms-pick { display: grid; gap: 6px; margin-top: 12px; padding: 10px; border: 1px solid rgba(var(--v-theme-on-surface), 0.1); border-radius: 10px; }
+.ms-pick__bar { display: flex; align-items: center; justify-content: space-between; }
+.ms-pick__count { font-size: 0.78rem; color: rgba(var(--v-theme-on-surface), 0.6); }
+.ms-pick__row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; }
+.ms-pick__row:hover { background: var(--color-background-secondary); }
+.ms-pick__cover { width: 34px; height: 34px; border-radius: 4px; object-fit: cover; flex: none; }
+.ms-pick__info { display: flex; flex-direction: column; min-width: 0; }
+.ms-pick__name { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.ms-pick__meta { font-size: 0.72rem; color: rgba(var(--v-theme-on-surface), 0.55); }
+.ms-pick__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 </style>

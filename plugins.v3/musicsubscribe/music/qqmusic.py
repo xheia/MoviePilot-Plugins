@@ -135,15 +135,25 @@ class QQMusicClient:
     def recommend_playlists(self, limit: int = 3) -> List[Tuple[str, str]]:
         """取 QQ 音乐「推荐歌单」，返回 ``[(歌单 tid, 歌单名), ...]``。
 
+        保留给 v2.7.x 的自动合并逻辑使用；v2.8.0 的勾选器走
+        :meth:`recommend_playlists_detail`，两者共用同一份解析结果。
+        """
+        return [(item["identifier"], item["name"])
+                for item in self.recommend_playlists_detail(limit)]
+
+    def recommend_playlists_detail(self, limit: int = 10) -> List[Dict[str, Any]]:
+        """取推荐歌单并带上封面 / 曲目数 / 详情页链接，供配置页勾选。
+
         接口匿名可调，无需 QQ 登录、也无需部署 QQMusicApi 之类的中转服务。
         **必须用 ``basic.tid`` 当歌单 ID**：``basic.dirid`` 是目录 ID，拿它去
         ``uniform_get_Dissinfo`` 会返回空曲目列表（2026-11-19 实测）。
+        返回字段：``identifier / name / cover / track_count / source_url``。
         """
-        size = max(1, int(limit or 1))
+        size = max(1, min(int(limit or 1), 30))
         data = self._post_cgi(
             "getRecommendFeed", RECOMMEND_MODULE, RECOMMEND_METHOD,
             {"From": 0, "Size": size})
-        found: List[Tuple[str, str]] = []
+        found: List[Dict[str, Any]] = []
         for item in data.get("List") or []:
             if not isinstance(item, dict):
                 continue
@@ -152,8 +162,27 @@ class QQMusicClient:
                 continue
             tid = basic.get("tid")
             title = change_str(basic.get("title"))
-            if tid and title:
-                found.append((str(tid), title))
+            if not tid or not title:
+                continue
+            cover = str(basic.get("cover") or basic.get("coverUrl")
+                        or basic.get("pic") or "")
+            if not cover.startswith(("http://", "https://")):
+                cover = ""
+            count = 0
+            for key in ("song_count", "total", "songnum"):
+                try:
+                    count = int(basic.get(key) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if count:
+                    break
+            found.append({
+                "identifier": str(tid),
+                "name": title,
+                "cover": cover,
+                "track_count": count,
+                "source_url": f"https://y.qq.com/n/ryqq/playlist/{tid}",
+            })
         return found[:size]
 
     def playlist_tracks(self, playlist_id: str) -> List[Track]:

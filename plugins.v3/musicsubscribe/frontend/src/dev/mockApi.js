@@ -90,6 +90,24 @@ export function createMockApi() {
         }
       }
       if (path.startsWith('/probe')) return { code: 0, message: 'ncm-api 连接正常（版本 3.9.2）', version: '3.9.2' }
+      if (path.startsWith('/recommendations')) {
+        const isNetease = path.includes('netease')
+        return {
+          code: 0,
+          platform: isNetease ? 'netease' : 'qq',
+          hint: isNetease ? '当前显示「每日推荐歌单」，需要扫码登录' : '',
+          items: isNetease
+            ? [
+                { platform: 'netease', identifier: '2388086885', name: '每日推荐 · 华语精选', cover: '', track_count: 30, source_url: 'https://music.163.com/#/playlist?id=2388086885' },
+                { platform: 'netease', identifier: '864082945', name: '每日推荐 · 深夜电台', cover: '', track_count: 22, source_url: 'https://music.163.com/#/playlist?id=864082945' },
+              ]
+            : [
+                { platform: 'qq', identifier: '8888888888', name: 'QQ推荐 · 热门华语', cover: '', track_count: 50, source_url: 'https://y.qq.com/n/ryqq/playlist/8888888888' },
+                { platform: 'qq', identifier: '7777777777', name: 'QQ推荐 · 轻音乐', cover: '', track_count: 40, source_url: 'https://y.qq.com/n/ryqq/playlist/7777777777' },
+              ],
+          message: '取到 2 个推荐歌单',
+        }
+      }
       if (path.startsWith('/qrcode/status')) return { code: 0, status: 801, message: '等待扫码', logged_in: false, username: '' }
       if (path.startsWith('/history')) return { code: 0, items: HISTORY, summary: historySummary() }
       if (path.startsWith('/pending')) {
@@ -109,6 +127,20 @@ export function createMockApi() {
         return { code: 0, message: '请使用网易云音乐 App 扫码', key: 'mock-key', qrimg: 'data:image/svg+xml;base64,' + btoa(svg) }
       }
       if (path.startsWith('/logout')) return { code: 0, message: '已退出网易云登录' }
+      if (path.startsWith('/recommendations/add')) {
+        const items = (body && body.items) || []
+        const lines = MOCK_CONFIG.playlists ? MOCK_CONFIG.playlists.split('\n') : []
+        items.forEach(i => {
+          const line = `${i.platform}:${i.identifier}:${i.name}`
+          if (!lines.includes(line)) lines.push(line)
+        })
+        MOCK_CONFIG.playlists = lines.join('\n')
+        return {
+          code: 0, message: `已加入 ${items.length} 个歌单`, added: items, skipped: [],
+          playlists: MOCK_CONFIG.playlists, run: !!body?.run,
+          run_message: body?.run ? '已触发同步，将在 3 秒后开始' : '',
+        }
+      }
       if (path.startsWith('/run')) return { code: 0, message: '已触发同步，将在 3 秒后开始' }
       if (path.startsWith('/playlists/test')) {
         return { code: 0, message: '读取成功：我的收藏（30 首）', name: '我的收藏', count: 30, sample: ['我记得', '红豆', '晴天'] }

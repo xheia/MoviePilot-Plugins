@@ -57,9 +57,17 @@ class MusicPlatform:
     def recommend_playlists(self, limit: int = 3) -> List[Tuple[str, str]]:
         """平台提供的「推荐歌单」列表，返回 ``[(标识符, 歌单名), ...]``。
 
-        默认返回空列表：只有 QQ 音乐有匿名可取的推荐入口。
+        默认返回空列表：QQ 音乐与网易云都提供推荐入口。
         """
         return []
+
+    def recommend_playlists_detail(self, limit: int = 10
+                                   ) -> Tuple[List[Dict[str, Any]], str]:
+        """带封面 / 曲目数 / 链接的推荐歌单，供配置页勾选。
+
+        返回 ``(条目列表, 提示语)``；不支持的平台返回空列表。
+        """
+        return [], ""
 
     def links(self, track: Track) -> Dict[str, str]:
         """歌曲 / 专辑 / 歌手的来源链接（见 :mod:`.sourcelink`）。"""
@@ -157,6 +165,11 @@ class NeteaseAdapter(MusicPlatform):
         tracks = self._client().playlist_tracks(identifier)
         return (name or f"网易云歌单{identifier}"), tracks
 
+    def recommend_playlists_detail(self, limit: int = 10
+                                   ) -> Tuple[List[Dict[str, Any]], str]:
+        """优先匿名推荐歌单，失败时回退每日推荐（需登录）。"""
+        return self._client().recommend_playlists_detail(limit)
+
 
 # ======================================================================
 # QQ 音乐（公开 musicu.fcg 接口）
@@ -175,6 +188,12 @@ class QQAdapter(MusicPlatform):
         """QQ 音乐「推荐歌单」（匿名接口），返回 ``[(tid, 歌单名), ...]``。"""
         from .qqmusic import QQMusicClient
         return QQMusicClient().recommend_playlists(limit)
+
+    def recommend_playlists_detail(self, limit: int = 10
+                                   ) -> Tuple[List[Dict[str, Any]], str]:
+        """匿名推荐歌单，带封面 / 曲目数 / 详情页链接。"""
+        from .qqmusic import QQMusicClient
+        return QQMusicClient().recommend_playlists_detail(limit), ""
 
 
 # ======================================================================

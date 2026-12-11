@@ -24,8 +24,13 @@
 **v2.7.0 起**：新增 QQ 音乐「推荐歌单」——匿名直连官方 PlaylistSquare 接口
 （无需登录、无需额外部署服务），把 N 个推荐歌单合并成固定播放列表「QQ推荐」，
 每轮全量替换，避免推荐内容变化后在媒体服务器里堆积历史播放列表。
+
+**v2.8.0 起**：配置页新增「推荐歌单勾选」——QQ 音乐（匿名）与网易云
+（优先匿名 ``/personalized``，回退需登录的 ``/recommend/resource``）列出推荐歌单，
+勾选后写成普通歌单行并立即触发一轮同步；旧的自动合并「QQ推荐」保持兼容。
 """
 
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -106,7 +111,7 @@ class MusicSubscribe(_PluginBase):
     # 插件图标
     plugin_icon = "music.png"
     # 插件版本
-    plugin_version = "2.7.1"
+    plugin_version = "2.8.0"
     # 插件作者
     plugin_author = "xheia"
     # 作者主页
@@ -278,6 +283,10 @@ class MusicSubscribe(_PluginBase):
              "auth": "bear", "summary": "一键自检：服务连通、媒体服务器、歌单格式与订阅前置"},
             {"path": "/playlists/test", "endpoint": self.api_playlists_test,
              "methods": ["POST"], "auth": "bear", "summary": "测试读取一条歌单并返回曲目数"},
+            {"path": "/recommendations", "endpoint": self.api_recommendations,
+             "methods": ["GET"], "auth": "bear", "summary": "读取 QQ / 网易云的推荐歌单供勾选"},
+            {"path": "/recommendations/add", "endpoint": self.api_recommendations_add,
+             "methods": ["POST"], "auth": "bear", "summary": "把勾选的推荐歌单写入列表并可选立即同步"},
         ]
 
     # ------------------------------------------------------------------
@@ -535,6 +544,108 @@ class MusicSubscribe(_PluginBase):
             "count": len(tracks),
             "sample": [track.title for track in tracks[:3]],
         }
+
+    # ------------------------------------------------------------------
+    # 推荐歌单勾选（v2.8.0）
+    # ------------------------------------------------------------------
+
+    def api_recommendations(self, platform: str = "qq", limit: int = 10) -> Dict[str, Any]:
+        """读取推荐歌单供配置页勾选。
+
+        QQ 匿名直连官方 PlaylistSquare；网易云走 ncm-api 的匿名 ``/personalized``，
+        失败时回退需登录的 ``/recommend/resource``，并通过 ``hint`` 告诉用户。
+        """
+        name = str(platform or "qq").strip().lower()
+        if name not in ("qq", "netease"):
+            return {"code": 1, "message": "平台只支持 qq / netease"}
+        try:
+            size = int(limit)
+        except (TypeError, ValueError):
+            size = 10
+        size = max(1, min(size, 30))
+        try:
+            adapter = get_platform(name, self._platform_config())
+            if not adapter.available:
+                return {"code": 1, "message": adapter.unavailable_reason or "该平台缺少前置配置"}
+            items, hint = adapter.recommend_playlists_detail(size)
+        except Exception as error:  # noqa: BLE001 - 外部接口异常转成可读返回
+            hint = ("网易云推荐歌单需要扫码登录，请到「高级设置」登录"
+                    if name == "netease" and not self._username else "")
+            return {"code": 1, "message": f"读取推荐歌单失败：{error}", "hint": hint}
+        if not items:
+            return {"code": 1, "message": "推荐歌单返回为空，请稍后重试或换个平台", "hint": hint}
+        return {
+            "code": 0,
+            "platform": name,
+            "items": items,
+            "hint": hint,
+            "message": f"取到 {len(items)} 个推荐歌单",
+        }
+
+    def api_recommendations_add(self, request: dict = None) -> Dict[str, Any]:
+        """把勾选的推荐歌单写成普通歌单行，可选立即触发一轮同步。
+
+        追加到 ``playlists`` 而不是另存一份配置：后续走完全相同的同步、自检、
+        测试读取与缺歌订阅链路。按「平台 + 标识」去重，歌单名里的冒号 / 注释符
+        会被替换成空格，避免破坏单行配置格式。
+        """
+        data = request if isinstance(request, dict) else {}
+        items = data.get("items")
+        if not isinstance(items, list) or not items:
+            return {"code": 1, "message": "请先勾选至少一个推荐歌单"}
+
+        raw = str(self._playlists or "").replace("\r\n", "\n").rstrip()
+        lines = raw.split("\n") if raw else []
+        entries, _ = parse_playlists(raw)
+        existing = {(item["platform"], item["identifier"]) for item in entries}
+        added: List[Dict[str, str]] = []
+        skipped: List[Dict[str, str]] = []
+
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            platform = str(entry.get("platform") or "").strip().lower()
+            identifier = str(entry.get("identifier") or "").strip()
+            name = re.sub(r"[:：#\r\n]+", " ", str(entry.get("name") or "")).strip()
+            if (platform not in ("qq", "netease")
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", identifier)
+                    or not name):
+                skipped.append({"identifier": identifier, "reason": "歌单标识或名称不合法"})
+                continue
+            key = (platform, identifier)
+            if key in existing:
+                skipped.append({"identifier": identifier, "reason": "已在歌单列表中"})
+                continue
+            lines.append(f"{platform}:{identifier}:{name}")
+            existing.add(key)
+            added.append({"platform": platform, "identifier": identifier, "name": name})
+
+        if not added:
+            return {"code": 1, "message": "没有可加入的歌单", "added": [], "skipped": skipped}
+
+        playlists = "\n".join(line for line in lines if line.strip()).strip()
+        self._save_config(playlists=playlists)
+        # update_config 只改配置字典；运行时缓存的 _playlists 必须同步刷新，
+        # 否则紧接着的 api_run 前置校验仍会读到旧列表。
+        self._playlists = self._config.get("playlists", playlists)
+
+        result: Dict[str, Any] = {
+            "code": 0,
+            "message": (f"已加入 {len(added)} 个歌单"
+                        + (f"，跳过 {len(skipped)} 个" if skipped else "")),
+            "added": added,
+            "skipped": skipped,
+            "playlists": self._playlists,
+        }
+        if bool(data.get("run")):
+            ready, reasons = self._preflight()
+            if ready:
+                self._schedule_once(self._run_sync)
+                result.update({"run": True, "run_message": "已触发同步，将在 3 秒后开始"})
+            else:
+                result.update({"run": False,
+                               "run_message": "歌单已保存，但暂不能同步：" + "；".join(reasons)})
+        return result
 
     def api_qrcode(self) -> Dict[str, Any]:
         """生成扫码登录二维码。"""

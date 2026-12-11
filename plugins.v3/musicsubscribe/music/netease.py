@@ -50,6 +50,14 @@ NCM_CODE_HINT = {
 }
 
 
+def _int_or_zero(value: Any) -> int:
+    """把上游可能给字符串 / None 的数量字段收敛成非负整数。"""
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def parse_cookie(cookie_str: str) -> Dict[str, str]:
     """把 Cookie 字符串解析成字典（只保留 ``name=value``）。"""
     cookies: Dict[str, str] = {}
@@ -357,6 +365,57 @@ class NeteaseClient:
             for item in recommend[: max(1, int(limit or 1))]
             if item.get("id")
         ]
+
+    def recommend_playlists_detail(self, limit: int = 10) -> Tuple[List[Dict[str, Any]], str]:
+        """推荐歌单（供配置页勾选），返回 ``(条目列表, 提示语)``。
+
+        优先走匿名的 ``/personalized``（推荐歌单）；ncm-api 版本较老或上游失败时
+        回退到 ``/recommend/resource``（每日推荐歌单，需扫码登录）。回退成功时
+        第二项会说明「需要登录」，前端直接展示，避免用户以为是插件故障。
+        返回字段与 QQ 侧一致：``identifier / name / cover / track_count / source_url``。
+        """
+        size = max(1, min(int(limit or 10), 30))
+        first_error = ""
+        try:
+            result = self.request("/personalized", {"limit": size})
+            self._check(result, "获取推荐歌单")
+            rows = result.get("result")
+            if not isinstance(rows, list):
+                rows = (result.get("data") or {}).get("result") or []
+            items: List[Dict[str, Any]] = []
+            for row in rows:
+                if not isinstance(row, dict) or not row.get("id"):
+                    continue
+                cover = str(row.get("picUrl") or row.get("coverImgUrl") or "")
+                if not cover.startswith(("http://", "https://")):
+                    cover = ""
+                pid = str(row["id"])
+                items.append({
+                    "identifier": pid,
+                    "name": str(row.get("name") or ""),
+                    "cover": cover,
+                    "track_count": _int_or_zero(row.get("trackCount")),
+                    "source_url": f"https://music.163.com/#/playlist?id={pid}",
+                })
+            if items:
+                return items[:size], ""
+        except NeteaseError as error:
+            first_error = str(error)
+            logger.warning(f"网易云匿名推荐歌单接口不可用，回退每日推荐：{error}")
+
+        try:
+            rows = self.daily_playlists(size)
+        except NeteaseError as error:
+            suffix = f"；匿名推荐接口也失败：{first_error}" if first_error else ""
+            raise NeteaseError(f"获取网易云推荐歌单失败：{error}{suffix}") from error
+        return ([{
+            "identifier": pid,
+            "name": name,
+            "cover": "",
+            "track_count": 0,
+            "source_url": f"https://music.163.com/#/playlist?id={pid}",
+        } for pid, name in rows],
+            "当前显示「每日推荐歌单」（需网易云扫码登录）；匿名「推荐歌单」接口暂不可用。")
 
     def daily_songs(self) -> List[Track]:
         """每日推荐歌曲。"""
