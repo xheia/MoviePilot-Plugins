@@ -54,7 +54,7 @@ class AutomaticSubscriptionAssistant(_PluginBase):
     # 插件描述
     plugin_desc = "统一聚合豆瓣榜单/猫眼榜单/热门媒体等来源，可组合过滤后自动订阅。"
     # 插件图标
-    plugin_icon = "https://raw.githubusercontent.com/Aqr-K/MoviePilot-Plugins/main/icons/Auto_Subscribe_Assistant.png"
+    plugin_icon = "https://raw.githubusercontent.com/xheia/MoviePilot-Plugins/main/icons/Auto_Subscribe_Assistant.png"
     # 插件版本
     plugin_version = "3.1.0"
     # 插件作者

@@ -1,0 +1,2 @@
+# Vue 联邦构建产物由 Vite 生成，禁止对生成文件做空白符门禁。
+plugins.v3/*/frontend/dist/** -diff

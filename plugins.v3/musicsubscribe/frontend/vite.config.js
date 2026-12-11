@@ -7,6 +7,12 @@ import federation from '@originjs/vite-plugin-federation'
 const vuetifyFilter = {
   postcssPlugin: 'vuetify-filter',
   Root(root) {
+    // 宿主已提供 Vuetify / MDI 全局基础样式；联邦产物不得携带这些样式污染主页面。
+    const sourcePath = (root.source?.input?.file || '').replaceAll('\\', '/')
+    if (sourcePath.includes('/node_modules/vuetify/') || sourcePath.includes('/node_modules/@mdi/')) {
+      root.nodes = []
+      return
+    }
     root.walkRules(rule => {
       if (rule.selector && (rule.selector.includes('.v-') || rule.selector.includes('.mdi-'))) {
         rule.remove()

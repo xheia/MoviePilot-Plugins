@@ -3,10 +3,11 @@
     "name": "歌单同步与订阅",
     "description": "把网易云 / QQ音乐 / Spotify 的公开歌单同步成 Plex / Emby 播放列表，并把媒体库里缺失的曲目汇总成清单，按单曲、整张专辑或整个歌单推送宿主音乐订阅。统一歌单列表自动识别平台，配置页提供一键自检与逐行测试读取。",
     "labels": "音乐,歌单,qq,网易,spotify,订阅",
-    "version": "2.7.0",
+    "version": "2.7.1",
     "icon": "https://raw.githubusercontent.com/xheia/MoviePilot-Plugins/main/icons/music.png",
     "color": "#7eabf3",
     "author": "xheia",
+    "release": true,
     "level": 1,
     "system_version": ">=3.0.0",
     "upstream": {
@@ -17,6 +18,7 @@
       "note": "v2.0.0 起改为 Vue 前端（配置页 + 数据页），删除自动订阅、听歌场景、Cookie 保活、豆瓣回退宿主识别等冗余配置；V2 8.x 与 V3 v1.x 的历史仍归档在 git 提交记录里"
     },
     "history": {
+      "v2.7.1": "按官方 V3 发布规范补齐 `release: true`，前端构建改为过滤 Vuetify/MDI 全局样式并移除旧版 `__federation_shared_vuetify/styles-*.css`，避免装载时污染主程序页面；功能行为不变。",
       "v2.7.0": "新增 QQ 音乐「推荐歌单」自动同步，参考 L-1124/QQMusicApi 的接口定义并直连 QQ 官方 u.y.qq.com/cgi-bin/musicu.fcg（music.playlist.PlaylistSquare / GetRecommendFeed 匿名可用），无需 QQ 登录、无需额外部署服务。1. 高级设置新增「同步 QQ 推荐歌单」开关、每轮取几个推荐歌单（1-10，默认 3）、每个歌单最多取多少首（1-500，默认 100）；一键自检增加 QQ 推荐项并提示限速带来的额外耗时。2. 推荐列表必须用 basic.tid 当歌单 ID（basic.dirid 是目录 ID，实测按它取曲目会得到空列表），复用现有 1 次 / 5 秒限速与歌单详情接口；单个推荐歌单读取失败只跳过它，全部失败沿用上一轮快照。3. 多个推荐歌单按「歌名 + 歌手 + 专辑」去重后合并成一个固定播放列表「QQ推荐」，每轮全量替换：Plex 走 Playlist.delete() 删旧列表再重建，Emby 走 POST /emby/Items/{Id}/Delete 再重建，避免推荐内容每天变化后在媒体服务器里堆积历史播放列表；只有本轮确实匹配到曲目才删旧列表，删除失败降级为只增不减。4. 播放列表总览标注「本列表每轮全量替换」，缺歌清单与订阅链路照常复用；仅开启 QQ 推荐、歌单列表为空时也允许运行。",
       "v2.6.0": "面向「配置不明、功能不明、冗余与失效功能」的一轮体检式重构，同步歌单与缺失订阅同等重要，插件正式更名为「歌单同步与订阅」。P0 止血：1. 实测失效的酷狗 / 酷我 / 咪咕三个社区接口整体下线（拒绝访问 / 请求非法 / 返回 HTML 首页），平台注册表与来源链接只保留网易云 / QQ音乐 / Spotify；旧配置里写在这三家的行不再静默失败，而是明确提示「该平台已下线，请删除本行」；2. 修复 Spotify：token 端点改为 application/x-www-form-urlencoded 表单 body + Basic base64(client_id:client_secret)（旧实现发 JSON body 且 Authorization=None），歌单名改从 /playlists/{id}?fields=name 取（旧实现在 /tracks 上请求 fields=name 无效），曲目按 next 分页拉取（单页 100 首、上限 10 页）；3. 修正 README 里少一段分隔符的失效示例与精确匹配文案，使其与 v2.5.0 的「歌名 + 专辑名」或「歌名 + 歌手」实现一致；4. 去掉 enabled 双重开关，插件是否生效完全交给宿主右上角的插件开关；5. 新增 GET /check 一键自检，逐项给出 ncm-api 真实连通、媒体服务器是否已启用、歌单逐行格式、Spotify 凭据、宿主音乐搜索能力，每项带 state / 原因 / 修复提示；6. POST /run 增加前置校验，配置不全时直接返回可读原因而不是「点了没反应」；7. 「立即运行一次」改用 daemon Timer，修掉每点一次就泄漏一个 BackgroundScheduler 线程的问题。P1 精简：8. 三个歌单文本框（wymusic_paths / qqmusic_paths / other_paths）合并成一个 playlists 列表，自动识别平台——纯数字 ID 默认网易云，直接粘贴网易云 / QQ音乐 / Spotify 链接即可，也可写 qq: / spotify: 前缀；旧配置在 normalize() 里一次性迁移，新界面保存过之后旧键不会复活；9. 配置项收敛为「必填 3 项（ncm_api_url / playlists / media_server）+ 高级 8 项」，曲库索引与订阅即入队改为内置恒开行为；10. 配置页重整为基本设置 / 歌单列表 / 高级设置三个页签，「上次同步」从配置页移到数据页，展示名统一为「歌单同步与订阅」；11. 删除前端从不调用的 /platforms 与 /pending/link（来源链接改为随清单记录直接返回），删除网易云客户端里无人调用的验证码 / 密码 / Cookie 登录死代码。P2 增强：12. 歌单列表支持逐行校验与「测试读取」POST /playlists/test，保存前就能验证歌单是否公开、ID 是否正确并返回曲目数；13. 同步结果按歌单给出失败原因与可操作修复建议（hint），数据页新增「上次同步」视图；14. 数据页可按来源歌单分组、勾选本组、整单订阅；15. 缺歌清单每行标注订阅粒度（album_subscribable / granularity / subscribe_note），无专辑信息的行禁用「专辑」选项；16. 订阅前做可订性校验（缺歌名、缺专辑信息、宿主无音乐搜索接口时直接给出原因且不打接口）；17. 勾选「专辑」时前端自动把同专辑其它缺歌作为 cover_seqs 一并提交，整张专辑订阅成功后一起移出清单，避免重复订阅；18. 未启用宿主音乐元数据源或宿主无音乐接口时给出明确提示。",
       "v2.5.0": "面向「收缩资源占用 + 批量订阅 + 总览保鲜」的一轮改造。1. 删除搜索与下载：跨平台搜索、下载（网易云直链 + bitmagnet 种子回退）、智能歌单整体下线——删除 music/download.py、music/bitmagnet.py、music/smartlist.py 三个模块、/search /download /bitmagnet/test /smartlist 四个接口、10 个配置键（search_enabled / download_enabled / download_path / download_format / download_client / bitmagnet_enabled / bitmagnet_url / bitmagnet_api_key / bitmagnet_limit），平台适配器的 search() 与 download_descriptor() 全部移除（歌单获取 fetch_playlist 与来源链接保留，供「其它平台歌单」使用）；前端删除搜索页 Search.vue 与「搜索与下载」页签，Spotify 凭据与其它平台歌单两个分区原样并入「歌单来源」页签，联邦入口只暴露 Config 与 Page；2. 匹配语义收紧为「歌曲 + 专辑名」或「歌曲 + 歌手」：曲库索引与 Plex / Emby 检索统一改为歌名命中后，专辑名或歌手任一命中即算匹配（此前只认歌手），专辑命中优先、同组多版本取码率最高，显著减少「媒体库里有却判成缺失」的比例；3. 更新歌单时更新歌单总览：每同步完一个播放列表，把「来源平台 · 歌单名、同步时间、歌单曲目数、本次新增、库内缺失」写进媒体服务器播放列表的总览（Plex 经 plexapi 的 playlist._edit(summary=...) 回写，老版本 plexapi 或写失败时直连 PUT /playlists/{id}?summary= 兜底；Emby 写 Overview），总览写失败只记日志不影响同步结果；同时同步统计改为按歌单增量落盘、数据页在同步进行中按 5 秒轮询 /pending，长轮同步中途总览与清单持续保鲜；4. 批量订阅支持「选择当前页 + 分批执行」：数据页工具条新增「选择当前页」（只勾选当前页显示的行），底部可选每批 10 / 20 / 50 / 100 条顺序推送 /pending/subscribe，批间刷新清单与总览并显示「第 x / y 批（本批 N 条）」进度，订阅中可点「停止」中断且剩余勾选保留以便续订；配置页「立即运行一次」后轮询 /status 至本轮同步结束，「同步进行中」状态随之保鲜。",
@@ -38,7 +40,7 @@
     "name": "媒体库服务器刷新 V3",
     "description": "入库后自动刷新 Emby/Jellyfin/Plex 海报墙；Plex 使用 HTTP API 按路径局部刷新，不再触发已废弃的 --scan/--refresh Scanner CLI 告警。",
     "labels": "媒体库,刷新,plex,emby,jellyfin",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "icon": "https://raw.githubusercontent.com/xheia/MoviePilot-Plugins/main/icons/refresh2.png",
     "color": "#5b7cfa",
     "author": "xheia",
@@ -52,6 +54,7 @@
       "note": "V3 专用实现（v1.0.0）：宿主接口改用 app.sdk，Plex 刷新改为 PlexServer.query() 直连 HTTP API，避免 Plex Media Scanner --scan/--refresh 废弃告警；新增刷新方式与同目录冷却配置"
     },
     "history": {
+      "v2.0.0": "按官方 V3 代际跃迁规则把 V3 专用实现从 1.0.0 提升到 2.0.0（旧代官方 V2 索引已有 1.3.3，低版本会被市场合并规则遮蔽）。功能与上一版一致：Plex 走 HTTP API 局部刷新，Emby/Jellyfin 沿用宿主接口，支持延迟防抖、同目录冷却与三种 Plex 刷新方式。",
       "v1.0.0": "V3 专用实现。Plex 分支不再调用宿主 refresh_library_by_items 的旧链路，改为读取 PlexServer.library.sections() 后按目标路径匹配 section，直接请求 /library/sections/{key}/refresh?path=<URL 编码目录>（找不到归属时降级 /library/sections/all/refresh），全程不启动 Plex Media Scanner 的 --scan/--refresh 命令行；Emby/Jellyfin 继续使用宿主刷新接口。事件负载兼容 dict 与 V3 结构化对象，整理目标路径统一归一为 Path；新增延迟防抖、同目录冷却时间与三种 Plex 刷新方式（按路径 / 整库 / 宿主接口）。"
     }
   },
@@ -59,8 +62,8 @@
     "name": "自动订阅助手",
     "description": "统一聚合豆瓣榜单/猫眼榜单/热门媒体/Mikan季度新番/奈飞Top10 等来源，可组合过滤后自动订阅。",
     "labels": "订阅",
-    "version": "1.0.0",
-    "icon": "Auto_Subscribe_Assistant.png",
+    "version": "3.1.0",
+    "icon": "https://raw.githubusercontent.com/xheia/MoviePilot-Plugins/main/icons/Auto_Subscribe_Assistant.png",
     "color": "#405df5",
     "author": "xheia",
     "release": true,
@@ -74,6 +77,7 @@
       "note": "V3 专用实现（v1.0.0）基于上游 v0.2.13 适配，详见 plugins.v3/automaticsubscriptionassistant/README.md"
     },
     "history": {
+      "v3.1.0": "与插件源码版本对齐（原索引停留在 1.0.0，导致 3.1.0 代码发布后市场不显示更新）。同步 Aqr-K 上游 3.1.0 的五源聚合能力：豆瓣/猫眼榜单、热门媒体、Mikan 季度新番、奈飞 Top10 独立开关与定时，组合过滤、查重、订阅历史、重新识别与批量订阅管理；媒体身份统一为 media_source/media_id。要求 MoviePilot >=3.0.0。",
       "v1.0.0": "适配V3（V3专用实现，位于 plugins.v3/）。宿主能力改从稳定 SDK 取得（app.sdk.config/events/logging/plugin/media/network/utilities/browser）；媒体主身份统一为 media_source/media_id 成对字段：识别入口不再传 tmdbid/doubanid/bangumiid，订阅入口按统一身份对落地，插件历史记录与奈飞来源缓存只保存该字段对；存量 V2 历史（存 tmdbid/doubanid/bangumiid）在载入时做一次幂等迁移并重算记录身份键；订阅列表接口与去重索引改为回传统一身份字段；猫眼 Cookie 采集改用 app.sdk.browser.launch_browser_context；热门媒体统计优先读服务端新身份字段，服务端仍回旧字段时按 tmdb>douban>bangumi 优先级回推。要求 MoviePilot >=3.0.0。"
     }
   }

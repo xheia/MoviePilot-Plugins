@@ -28,7 +28,7 @@ class MediaServerRefresh(_PluginBase):
     plugin_name = "媒体库服务器刷新 V3"
     plugin_desc = "入库后自动刷新媒体服务器；Plex 使用 HTTP API 局部刷新，不再调用已废弃的 Scanner CLI。"
     plugin_icon = "refresh2.png"
-    plugin_version = "1.0.0"
+    plugin_version = "2.0.0"
     plugin_author = "xheia"
     author_url = "https://github.com/xheia"
     plugin_config_prefix = "mediaserverrefresh_"
